@@ -6,7 +6,7 @@
   var API = (CFG.API_URL && !/PASTE/.test(CFG.API_URL)) ? CFG.API_URL : '';
   var LOCAL = !API;
   var BUILD = window.__GHQ_CACHED || window.GHQ_BUILD || 'dev';
-  var VERSION = 'v8.11 · build ' + BUILD;
+  var VERSION = 'v8.12 · build ' + BUILD;
   var NOT_CONFIGURED = LOCAL && !CFG.LOCAL_TEST;       // release app without a server URL must NOT silently run offline
 
   /* ---------- tiny helpers ---------- */
@@ -68,7 +68,8 @@
   var DL_ROLES = ['admin', 'engineer', 'ril', 'pm', 'apm'];
   function isSupervisor() { return !!session && (session.role === 'supervisor' || String(session.work || '').toLowerCase() === 'supervisor'); }
   function canDownload() { return !!session && DL_ROLES.indexOf(session.role) >= 0; }          // Excel downloads
-  function canHold() { return !!session && (session.role === 'admin' || session.role === 'engineer' || isSupervisor()); }   // e-ticket hold + add PPM equipment
+  function isAdm() { return !!session && (session.role === 'admin' || session.role === 'ril'); }   // RIL = Admin powers except Users & PIN
+  function canHold() { return !!session && (isAdm() || session.role === 'engineer' || isSupervisor()); }   // e-ticket hold + add PPM equipment
   var feederRows = LS.get('ghq_feeders', null);  // master list from the 'Feeders' sheet (cached for offline)
   if (feederRows && !feederRows.length) feederRows = null;
   var layoutSig = '';
@@ -1157,7 +1158,8 @@
     });
     var om = window.openModule;
     window.openModule = function (id, tab) {
-      if ((id === 'screen-users' || id === 'screen-backup') && !(session && session.role === 'admin')) { toast('Admin only'); return; }
+      if (id === 'screen-users' && !(session && session.role === 'admin')) { toast('Only Admin can manage users and PINs'); return; }
+      if (id === 'screen-backup' && !isAdm()) { toast('Admin only'); return; }
       om(id, tab);
       var sub = $('top-bar-sub'), titles = { 'screen-entries': 'My Entries', 'screen-dlog': 'Daily Log', 'screen-ptw': 'Permit to Work & LOTO', 'screen-bd': 'Breakdowns', 'screen-sp': 'Spares & Consumables', 'screen-mis': 'MIS & Consumption', 'screen-dg': 'DG & Fuel · Load Trial', 'screen-assets': 'Asset Master & QR', 'screen-reports': 'O&M Reports', 'screen-users': 'Admin · Users', 'screen-backup': 'Admin · Backup & Restore' };
       if (titles[id] && sub) sub.textContent = titles[id];
@@ -1563,7 +1565,7 @@
   function injectFeederBox() {
     var old = $('fd-box'); if (old) old.remove();
     var scr = $('screen-readings'), anchor = $('rep-box');
-    if (!scr || !anchor || !session || session.role !== 'admin') return;
+    if (!scr || !anchor || !isAdm()) return;
     var box = document.createElement('div'); box.className = 'sub-section-box'; box.id = 'fd-box';
     box.innerHTML = '<div class="sub-section-header"><i class="fa-solid fa-plus"></i> Add panel / feeders (Admin)</div>' +
       '<div class="ghq-grid2"><div><label class="ghq-lbl">Type</label><select id="fd-type" class="cal-select" style="width:100%"><option>Electrical</option><option>Water</option><option>BTU</option></select></div>' +
@@ -1636,7 +1638,7 @@
       '<input id="u-pin" class="ghq-input" inputmode="numeric" placeholder="PIN (4–6 digits) — leave blank to keep old">' +
       '<div class="ghq-grid2"><select id="u-role" class="cal-select"><option value="staff">Staff</option><option value="admin">Admin</option><option value="engineer">Engineer</option><option value="ril">RIL</option><option value="pm">PM</option><option value="apm">APM</option><option value="supervisor">Supervisor</option></select>' +
       '<select id="u-work" class="cal-select"><option>Electrical</option><option>HVAC</option><option>Plumbing</option><option>Supervisor</option></select></div>' +
-      '<button class="ghq-btn" onclick="GHQ.saveUser()">Save user</button><div class="ghq-note">Same name again = update PIN / role. Excel download: Admin, Engineer, RIL, PM, APM. Ticket hold &amp; PPM equipment: Admin, Engineer, Supervisor.</div></div>' +
+      '<button class="ghq-btn" onclick="GHQ.saveUser()">Save user</button><div class="ghq-note">Same name again = update PIN / role. Excel download: Admin, Engineer, RIL, PM, APM. RIL has all Admin powers except Users &amp; PIN. Ticket hold &amp; PPM equipment: Admin, RIL, Engineer, Supervisor.</div></div>' +
       '<div id="users-list" style="display:flex;flex-direction:column;gap:8px"></div>');
     sec('screen-backup',
       '<div class="op-screen-header"><button class="op-back-btn" onclick="openModule(\'screen-dashboard\')"><i class="fa-solid fa-arrow-left"></i> Back</button>' +
@@ -1657,7 +1659,7 @@
   }
 
   function renderEntries() {
-    var isAdmin = session && session.role === 'admin', sel = $('entries-user');
+    var isAdmin = isAdm(), sel = $('entries-user');
     $('entries-filter-wrap').style.display = isAdmin ? 'block' : 'none';
     var evs = allEvents().slice().reverse(), users = {};
     evs.forEach(function (e) { users[e.user] = 1; });
@@ -1821,8 +1823,8 @@
     function item(icon, text, js) { return '<div class="menu-item" data-ghq="1" onclick="' + js + '"><i class="fa-solid ' + icon + '"></i><span>' + text + '</span></div>'; }
     var h = '<div class="menu-group-label" data-ghq="1">My Account</div>' +
       item('fa-list-check', 'My Entries', "openModule('screen-entries')");
-    if (session.role === 'admin') h += '<div class="menu-group-label" data-ghq="1">Admin</div>' +
-      item('fa-users-gear', 'Users & PIN', "openModule('screen-users')") + item('fa-shield-halved', 'Backup & Restore', "openModule('screen-backup')");
+    if (isAdm()) h += '<div class="menu-group-label" data-ghq="1">Admin</div>' +
+      (session.role === 'admin' ? item('fa-users-gear', 'Users & PIN', "openModule('screen-users')") : '') + item('fa-shield-halved', 'Backup & Restore', "openModule('screen-backup')");
     h += item('fa-right-from-bracket', 'Logout (' + esc(session.name) + ')', 'GHQ.logout()');
     menu.insertAdjacentHTML('beforeend', h);
   }
@@ -2452,7 +2454,7 @@
           (r.eng ? '<div class="op-item-desc" style="font-size:.7rem;color:#34d399">✔ Engineer: ' + esc(r.eng) + (r.pm ? ' · PM/APM: ' + esc(r.pm) : '') + '</div>' : '') +
           (r.rem ? '<div class="op-item-desc" style="color:#f87171;font-size:.72rem">' + esc(r.rem) + '</div>' : '') +
           '<div class="op-item-foot"><button class="btn-gold-outline" onclick="GHQ.repOpen(\'' + esc(r.no) + '\')">' + (r.can ? (r.canEdit ? 'Check &amp; edit' : 'Review') : 'View') + '</button>' +
-          (r.status === 'Approved' && !r.files && ['admin', 'engineer', 'pm', 'apm'].indexOf(session && session.role) >= 0 ? '<button class="btn-gold-solid" onclick="GHQ.repRegen(\'' + esc(r.no) + '\')">Create files again</button>' : '') + (r.status === 'Approved' && r.files && canRepDl() ? '<span style="display:flex;gap:6px"><button class="btn-gold-solid" onclick="GHQ.repDl(\'' + esc(r.no) + '\',\'pdf\')">PDF</button><button class="btn-gold-solid" onclick="GHQ.repDl(\'' + esc(r.no) + '\',\'xlsx\')">Excel</button></span>' : '<span></span>') + '</div></div>';
+          (r.status === 'Approved' && !r.files && ['admin', 'ril', 'engineer', 'pm', 'apm'].indexOf(session && session.role) >= 0 ? '<button class="btn-gold-solid" onclick="GHQ.repRegen(\'' + esc(r.no) + '\')">Create files again</button>' : '') + (r.status === 'Approved' && r.files && canRepDl() ? '<span style="display:flex;gap:6px"><button class="btn-gold-solid" onclick="GHQ.repDl(\'' + esc(r.no) + '\',\'pdf\')">PDF</button><button class="btn-gold-solid" onclick="GHQ.repDl(\'' + esc(r.no) + '\',\'xlsx\')">Excel</button></span>' : '<span></span>') + '</div></div>';
       }).join('') : '<div class="ghq-note">No report yet.</div>';
       el.innerHTML = h;
     });
@@ -2933,7 +2935,7 @@
       '<label class="ghq-lbl">Roster PDF (for everyone to view)</label><input type="file" id="ro-pdf-file" accept=".pdf,application/pdf" style="font-size:.75rem;color:var(--text-muted)">' +
       '<button class="ghq-btn" onclick="GHQ.roUploadPdf()">Upload PDF</button></div>';
   }
-  function canAdmin() { return !!session && session.role === 'admin'; }
+  function canAdmin() { return isAdm(); }
   function roMonth(delta) { roM += delta; if (roM < 0) { roM = 11; roY--; } if (roM > 11) { roM = 0; roY++; } roDay = 1; renderRoster(); }
   function roPick(d) { roDay = d; renderRoster(); }
   function roTogglePdf() {
