@@ -6,7 +6,7 @@
   var API = (CFG.API_URL && !/PASTE/.test(CFG.API_URL)) ? CFG.API_URL : '';
   var LOCAL = !API;
   var BUILD = window.__GHQ_CACHED || window.GHQ_BUILD || 'dev';
-  var VERSION = 'v8.13 · build ' + BUILD;
+  var VERSION = 'v8.14 · build ' + BUILD;
   var NOT_CONFIGURED = LOCAL && !CFG.LOCAL_TEST;       // release app without a server URL must NOT silently run offline
 
   /* ---------- tiny helpers ---------- */
@@ -73,7 +73,7 @@
   var feederRows = LS.get('ghq_feeders', null);  // master list from the 'Feeders' sheet (cached for offline)
   if (feederRows && !feederRows.length) feederRows = null;
   var layoutSig = '';
-  var ppmRows = LS.get('ghq_ppm', []), ppmLog = {}, ppmLogId = {}, clItems = LS.get('ghq_cl_items', []), clRej = {}, dgItems = LS.get('ghq_dg_items', []), dgCanStart = false;
+  var ppmRows = LS.get('ghq_ppm', []), ppmStart = LS.get('ghq_ppm_start', ''), ppmDiag = LS.get('ghq_ppm_diag', null), ppmLog = {}, ppmLogId = {}, clItems = LS.get('ghq_cl_items', []), clRej = {}, dgItems = LS.get('ghq_dg_items', []), dgCanStart = false;
   var roster = {}, rosterPdf = {}, shiftsInfo = LS.get('ghq_shifts', []);
   var syncing = false, lastErr = '', timer = null;
 
@@ -1884,7 +1884,11 @@
   }
   function doneDates(e) { var a = ppmEval(e).dates.slice(); if (e.last) a.push(e.last); return a.sort(); }
   function lastDone(e) { var a = doneDates(e); return a.length ? a[a.length - 1] : ''; }
-  function nextDue(e) { var l = lastDone(e); return l ? addPeriod(parseYmd(l), e.freq) : parseYmd(ymdOf(new Date())); }
+  function nextDue(e) {
+    var l = lastDone(e), d = l ? addPeriod(parseYmd(l), e.freq) : parseYmd(ymdOf(new Date()));
+    if (ppmStart) { var s0 = parseYmd(ppmStart), g = 0; while (d < s0 && g++ < 500) d = addPeriod(d, e.freq); }      // PPM runs from the start date: no backlog before it, same cycle after it
+    return d;
+  }
   function monthTasks(y, mo) {                         // {day: [{i, e, kind:'due'|'done'}]}
     var from = new Date(y, mo, 1, 12), to = new Date(y, mo + 1, 0, 12), out = {};
     function put(day, i, e, kind) { (out[day] = out[day] || []).push({ i: i, e: e, kind: kind }); }
@@ -1951,11 +1955,21 @@
   function renderPPM() {
     var ms = $('cal-month-select'), ys = $('cal-year-select'); if (!ms || !ys) return;
     if (!ppmInit) { var n = new Date(); ms.value = String(n.getMonth()); ys.value = String(n.getFullYear()); selectedCalDay = n.getDate(); ppmInit = true; }
-    injectPpmAdd(); renderCalendar(); renderCatLists(); renderApprovals(); renderReports();
+    injectPpmAdd(); renderCalendar(); renderCatLists(); renderApprovals(); renderReports(); paintPpmDiag();
+  }
+  function paintPpmDiag() {                           // sheet vs app check, shown to Admin / Engineer / Supervisor
+    var old = $('ppm-diag'); if (old) old.remove();
+    var scr = $('screen-ppm'), hdr = scr && scr.querySelector('.op-screen-header'); if (!hdr || !canHold() || !ppmDiag) return; ppmDiag.skipped = ppmDiag.skipped || [];
+    var by = { elec: 0, hvac: 0, plumb: 0 }; ppmRows.forEach(function (e) { if (by[e.cat] !== undefined) by[e.cat]++; });
+    var h = 'PPM sheet: <b>' + ppmDiag.rows + '</b> equipment rows · shown in app: <b>' + ppmDiag.shown + '</b> (Electrical ' + by.elec + ' · HVAC ' + by.hvac + ' · Plumbing ' + by.plumb + ')';
+    if (ppmStart) h += '<br>PPM schedule runs from <b>' + esc(fmtDate(ppmStart, ppmStart)) + '</b>. Earlier due dates are not counted.';
+    if (ppmDiag.skipped.length) h += '<br><span style="color:#f87171">Not shown: ' + ppmDiag.skipped.map(function (x) { return 'row ' + x.row + ' ' + esc(x.name) + ' (' + esc(x.why) + ')'; }).join('; ') + '</span>';
+    var d = document.createElement('div'); d.id = 'ppm-diag'; d.className = 'ghq-note'; d.style.margin = '6px 0'; d.innerHTML = h;
+    hdr.insertAdjacentElement('afterend', d);
   }
   window.updateMonthlyTotals = function (month, year) {
     var mt = ppmMonth || monthTasks(year, month), c = { elec: [0, 0], hvac: [0, 0], plumb: [0, 0] }, tot = 0;
-    Object.keys(mt).forEach(function (d) { mt[d].forEach(function (t) { if (t.kind === 'wait') { tot++; return; } c[t.e.cat][t.kind === 'done' ? 0 : 1]++; tot++; }); });
+    Object.keys(mt).forEach(function (d) { mt[d].forEach(function (t) { c[t.e.cat][t.kind === 'done' ? 0 : 1]++; tot++; }); });
     function set(id, v) { var el = $(id); if (el) el.textContent = v; }
     set('total-monthly-ppm', tot + (tot === 1 ? ' Task' : ' Tasks'));
     Object.keys(c).forEach(function (k) { set('total-' + k + '-ppm', c[k][0] + c[k][1]); set('comp-' + k + '-ppm', c[k][0]); set('pend-' + k + '-ppm', c[k][1]); });
@@ -2797,6 +2811,7 @@
     return api('ppm_list').then(function (r) {
       if (!r || !r.ok || !Array.isArray(r.equipment)) return;
       ppmRows = r.equipment; LS.set('ghq_ppm', ppmRows);
+      ppmStart = r.start || ''; LS.set('ghq_ppm_start', ppmStart); ppmDiag = { rows: r.sheetRows || 0, shown: r.equipment.length, skipped: r.skipped || [] }; LS.set('ghq_ppm_diag', ppmDiag);
       var sc = $('screen-ppm'); if (sc && sc.classList.contains('active')) renderPPM();
     }).catch(function () {});
   }
