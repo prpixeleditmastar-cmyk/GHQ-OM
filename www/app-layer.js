@@ -6,7 +6,7 @@
   var API = (CFG.API_URL && !/PASTE/.test(CFG.API_URL)) ? CFG.API_URL : '';
   var LOCAL = !API;
   var BUILD = window.__GHQ_CACHED || window.GHQ_BUILD || 'dev';
-  var VERSION = 'v8.14 · build ' + BUILD;
+  var VERSION = 'v8.15 · build ' + BUILD;
   var NOT_CONFIGURED = LOCAL && !CFG.LOCAL_TEST;       // release app without a server URL must NOT silently run offline
 
   /* ---------- tiny helpers ---------- */
@@ -1884,9 +1884,15 @@
   }
   function doneDates(e) { var a = ppmEval(e).dates.slice(); if (e.last) a.push(e.last); return a.sort(); }
   function lastDone(e) { var a = doneDates(e); return a.length ? a[a.length - 1] : ''; }
+  var GRACE = { 'Weekly': 3, 'Fortnightly': 7, 'Monthly': 15, 'Quarterly': 45, 'Half-yearly': 90, 'Yearly': 180 };
   function nextDue(e) {
-    var l = lastDone(e), d = l ? addPeriod(parseYmd(l), e.freq) : parseYmd(ymdOf(new Date()));
-    if (ppmStart) { var s0 = parseYmd(ppmStart), g = 0; while (d < s0 && g++ < 500) d = addPeriod(d, e.freq); }      // PPM runs from the start date: no backlog before it, same cycle after it
+    var ld = lastDone(e), d;
+    if (e.last) {                                    // the date in the PPM sheet is the anchor: due dates stay on it (1 Nov -> 1 Dec -> 1 Jan ...), a checklist done on another day only closes that cycle
+      var gr = GRACE[e.freq] === undefined ? 15 : GRACE[e.freq], ldD = ld ? parseYmd(ld) : null, g = 0;
+      d = addPeriod(parseYmd(e.last), e.freq);
+      while (ldD && g++ < 600 && ldD.getTime() >= d.getTime() - gr * 864e5) d = addPeriod(d, e.freq);
+    } else d = ld ? addPeriod(parseYmd(ld), e.freq) : parseYmd(ymdOf(new Date()));
+    if (ppmStart) { var s0 = parseYmd(ppmStart), g2 = 0; while (d < s0 && g2++ < 500) d = addPeriod(d, e.freq); }      // PPM runs from the start date: no backlog before it, same cycle after it
     return d;
   }
   function monthTasks(y, mo) {                         // {day: [{i, e, kind:'due'|'done'}]}
