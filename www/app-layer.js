@@ -6,7 +6,7 @@
   var API = (CFG.API_URL && !/PASTE/.test(CFG.API_URL)) ? CFG.API_URL : '';
   var LOCAL = !API;
   var BUILD = window.__GHQ_CACHED || window.GHQ_BUILD || 'dev';
-  var VERSION = 'v8.12 · build ' + BUILD;
+  var VERSION = 'v8.13 · build ' + BUILD;
   var NOT_CONFIGURED = LOCAL && !CFG.LOCAL_TEST;       // release app without a server URL must NOT silently run offline
 
   /* ---------- tiny helpers ---------- */
@@ -2441,6 +2441,9 @@
       var el = $('tab-rep-' + t.toLowerCase()); if (!el) return;
       var list = repItems.filter(function (r) { return r.type === t; }), now = new Date(), h = '';
       h += '<div class="section-title"><span>' + REPN[t] + '</span><span style="font-size:.72rem;color:var(--cyan)">' + list.filter(function (r) { return r.can; }).length + ' for you</span></div>';
+      if ((t === 'DSR' || t === 'WSR') && repInfo.start && ymdOf(now) < repInfo.start) {          // DSR / WSR switched off until the start date
+        el.innerHTML = h + '<div class="ghq-note">' + REPN[t] + ' will start from <b>' + esc(fmtDate(repInfo.start, repInfo.start)) + '</b>. Nothing to fill in until then.</div>'; return;
+      }
       if (repInfo.canGen) {
         var inp = t === 'MMR' ? '<input id="rg-' + t + '" type="month" class="ghq-input" value="' + now.getFullYear() + '-' + p2(now.getMonth() + 1) + '">' : '<input id="rg-' + t + '" type="date" class="ghq-input" value="' + ymdOf(now) + '">';
         h += '<div class="ghq-note">A draft is created automatically every morning. To make one now, choose ' + (t === 'DSR' ? 'the date' : t === 'WSR' ? 'the Monday of the week' : 'the month') + ':</div><div class="ghq-grid2">' + inp + '<button class="ghq-btn" onclick="GHQ.repGen(\'' + t + '\')">Generate draft</button></div>';
@@ -2470,7 +2473,7 @@
     if (LOCAL || !session) return Promise.resolve();
     return api('rep_list').then(function (r) {
       if (!r || !r.ok || !Array.isArray(r.list)) return;
-      repItems = r.list; repInfo = { canGen: !!r.canGen, canDl: !!r.canDl, tpl: r.tpl || {} }; LS.set('ghq_rep_items', repItems); LS.set('ghq_rep_info', repInfo);
+      repItems = r.list; repInfo = { canGen: !!r.canGen, canDl: !!r.canDl, tpl: r.tpl || {}, start: r.start || '' }; LS.set('ghq_rep_items', repItems); LS.set('ghq_rep_info', repInfo);
       var seenN = LS.get('ghq_rep_seen', {}), todo = 0;
       repItems.forEach(function (x) { if (x.can && seenN[x.no] !== x.status) { todo++; seenN[x.no] = x.status; } });
       LS.set('ghq_rep_seen', seenN);
