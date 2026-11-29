@@ -6,7 +6,7 @@
   var API = (CFG.API_URL && !/PASTE/.test(CFG.API_URL)) ? CFG.API_URL : '';
   var LOCAL = !API;
   var BUILD = window.__GHQ_CACHED || window.GHQ_BUILD || 'dev';
-  var VERSION = 'v8.18 · build ' + BUILD;
+  var VERSION = 'v8.19 · build ' + BUILD;
   var NOT_CONFIGURED = LOCAL && !CFG.LOCAL_TEST;       // release app without a server URL must NOT silently run offline
 
   /* ---------- tiny helpers ---------- */
@@ -1345,7 +1345,9 @@
     var body = Object.assign({ action: action, name: c.name, pin: c.pin }, extra || {});
     return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
       .then(function (r) { return r.text(); })
-      .then(function (t) { try { return JSON.parse(t); } catch (e) { throw new Error('BAD_REPLY'); } });
+      .then(function (t) { var j; try { j = JSON.parse(t); } catch (e) { throw new Error('BAD_REPLY'); }
+        if (j && j.error === 'shift' && session && !cred && action !== 'login') forceLogout(j.msg || 'Your shift is over. You are logged out.');   // shift ended while app was open
+        return j; });
   }
   function mine() { return queue.filter(function (e) { return !session || e.user === session.name; }); }
 
@@ -1993,7 +1995,7 @@
 
   window.addEventListener('online', function () { lastErr = ''; sync(); });
   window.addEventListener('offline', updatePill);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { sync(); checkUpdate(); } });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && session) { sync(); checkUpdate(); } });
 
 
   /* ---------- PPM: equipment list (Google Sheet 'PPM') -> calendar, category lists, mark-done ---------- */
@@ -2136,6 +2138,38 @@
     };
   })();
 
+
+  /* ===== Phone Back button / gesture: goes back to the previous screen (like any mobile app); a dialog or the side menu closes first; on the Dashboard it leaves the app ===== */
+  var navDepth = 0, navPop = false, navCur = 'screen-dashboard', navOn = false;
+  function installBackNav() {
+    if (navOn) return; navOn = true;
+    try { history.replaceState({ s: 'screen-dashboard', d: 0 }, ''); } catch (e) { return; }
+    var inner = window.openModule;
+    window.openModule = function (id, tab) {
+      if (!navPop) {
+        if (id === 'screen-dashboard' && navDepth > 0) {                     // in-app "Dashboard" button: step back to the base entry instead of stacking another one
+          var dep = navDepth; try { history.go(-dep); } catch (e) {}
+          setTimeout(function () { if (navCur !== 'screen-dashboard') { navDepth = 0; navCur = 'screen-dashboard'; inner('screen-dashboard'); } }, 400);
+          return;
+        }
+        if (id !== navCur) { navDepth++; try { history.pushState({ s: id, d: navDepth }, ''); } catch (e) {} }
+      }
+      navCur = id;
+      return inner.apply(this, arguments);
+    };
+    window.addEventListener('popstate', function (e) {
+      if (!session) return;
+      var sb = $('sidebar');
+      if ($('ghq-ov') || (sb && sb.classList.contains('open'))) {          // Back closes the dialog / side menu first, the screen stays
+        if ($('ghq-ov')) closeModal(); else if (sb) { sb.classList.remove('open'); var ov = $('overlay'); if (ov) ov.style.display = 'none'; }
+        try { history.pushState({ s: navCur, d: navDepth }, ''); } catch (er) {}
+        return;
+      }
+      var st = e.state || { s: 'screen-dashboard', d: 0 };
+      navDepth = st.d || 0; navPop = true;
+      try { window.openModule(st.s || 'screen-dashboard'); } finally { navPop = false; }
+    });
+  }
   function modal(html) {
     closeModal();
     var o = document.createElement('div'); o.id = 'ghq-ov'; o.className = 'ghq-ov';
@@ -3233,7 +3267,7 @@
     _buildSheets: buildPanelSheets, _monthTasks: monthTasks, _state: function () { return { session: session, queue: queue.length, events: events.length }; }
   };
 
-  paintTicketBadge(); setInterval(paintTicketBadge, 15000); injectDailyLog(); injectPtw(); injectBd(); injectPr(); injectSpares(); injectMis(); injectAmc(); injectPhotoFields(); injectReportBox(); checkUpdate(); window.__GHQ_BOOTED = true;
+  installBackNav(); paintTicketBadge(); setInterval(paintTicketBadge, 15000); injectDailyLog(); injectPtw(); injectBd(); injectPr(); injectSpares(); injectMis(); injectAmc(); injectPhotoFields(); injectReportBox(); checkUpdate(); window.__GHQ_BOOTED = true;
   idbOpen().then(qAll).then(function (q) {
     queue = q;
     if (NOT_CONFIGURED) { showLogin(''); return; }
