@@ -6,7 +6,7 @@
   var API = (CFG.API_URL && !/PASTE/.test(CFG.API_URL)) ? CFG.API_URL : '';
   var LOCAL = !API;
   var BUILD = window.__GHQ_CACHED || window.GHQ_BUILD || 'dev';
-  var VERSION = 'v8.15 · build ' + BUILD;
+  var VERSION = 'v8.17 · build ' + BUILD;
   var NOT_CONFIGURED = LOCAL && !CFG.LOCAL_TEST;       // release app without a server URL must NOT silently run offline
 
   /* ---------- tiny helpers ---------- */
@@ -74,7 +74,7 @@
   if (feederRows && !feederRows.length) feederRows = null;
   var layoutSig = '';
   var ppmRows = LS.get('ghq_ppm', []), ppmStart = LS.get('ghq_ppm_start', ''), ppmDiag = LS.get('ghq_ppm_diag', null), ppmLog = {}, ppmLogId = {}, clItems = LS.get('ghq_cl_items', []), clRej = {}, dgItems = LS.get('ghq_dg_items', []), dgCanStart = false;
-  var roster = {}, rosterPdf = {}, shiftsInfo = LS.get('ghq_shifts', []);
+  var roster = {}, shChg = LS.get('ghq_shchg', []), unames = LS.get('ghq_unames', []), rosterPdf = {}, shiftsInfo = LS.get('ghq_shifts', []);
   var syncing = false, lastErr = '', timer = null;
 
   /* ---------- baseline (original demo structures) ---------- */
@@ -498,6 +498,105 @@
     var H = function (t) { return { v: t, s: 1 }; }, rows = [BD_COLS.map(function (c) { return H(c[1]); })];
     bdCache.slice().reverse().forEach(function (x) { rows.push(BD_COLS.map(function (c) { var v = x[c[0]]; return (c[0] === 'date' || c[0] === 'sd' || c[0] === 'ed') ? (v ? fmtDate(v, v) : '') : c[0] === 'mins' ? (v === '' ? '' : Number(v)) : v; })); });
     saveBytes('Equipment_Breakdown_Tracker_' + stamp() + '.xlsx', XLSX_MIME, XlsxLite.build([{ name: 'Equipment Breakdown Tracker', cols: [18, 12, 24, 14, 20, 40, 24, 36, 22, 18, 14, 10, 14, 10, 12, 10, 18], rows: rows, freeze: true }]));
+  }
+
+  /* ===== Pre PR & PO (Service / Material) — not for plain Staff; Supervisor / Engineer / Admin / RIL enter; Excel for Engineer and above ===== */
+  var prCache = LS.get('ghq_pr', { svc: [], mat: [] }), prKind = 'All', prStat = 'Open', prQ = '', prBusy = false;
+  var PR_STS = ['WIP', 'HOLD', 'RELEASED'], PR_YN = ['', 'YES'];
+  var PR_DEF = {                                       // [key, label, type, options, inForm]  — same columns as the Service PR-PO / Material PR-PO tabs
+    svc: { name: 'Service', sheet: 'Service PR-PO', cols: [['sr', 'Sr. No.', 'n'], ['prdate', 'PR Date', 'date', 0, 1], ['area', 'Area', 'sel', ['GHQ', 'HLPD'], 1], ['preprdate', 'Pre-PR Date', 'date', 0, 1], ['preprno', 'Pre-PR Form No.', 'text', 0, 1], ['desc', 'Description *', 'area', 0, 1], ['prno', 'PR No.', 'text', 0, 1], ['amount', 'Amount', 'num', 0, 1], ['aging', 'Aging (days)', 'n'], ['povalue', 'PO Value', 'num', 0, 1], ['pono', 'PO No.', 'text', 0, 1], ['poreldate', 'PO Released Date', 'date', 0, 1], ['assign', 'Assign', 'text', 0, 1], ['status', 'PO Status', 'sel', PR_STS, 1], ['a1', 'Approver 1', 'sel', PR_YN, 1], ['a3', 'Approver 3', 'sel', PR_YN, 1], ['a4', 'Approver 4', 'sel', PR_YN, 1], ['work', 'Work Status', 'text', 0, 1], ['detail', 'Detailed status', 'area', 0, 1], ['gl', 'GL Code Use', 'text', 0, 1], ['by', 'Entered by', 'text'], ['at', 'Entered at', 'text']] },
+    mat: { name: 'Material', sheet: 'Material PR-PO', cols: [['sr', 'Sr. No.', 'n'], ['area', 'Area', 'sel', ['GHQ', 'HLPD'], 1], ['preprdate', 'Pre-PR Date', 'date', 0, 1], ['kelsa', 'Kelsa No. (Pre-PR Form No.)', 'text', 0, 1], ['desc', 'Description *', 'area', 0, 1], ['prdate', 'PR Date', 'date', 0, 1], ['prno', 'PR No.', 'text', 0, 1], ['poreldate', 'PO Released Date', 'date', 0, 1], ['aging', 'Aging since Pre-PR (days)', 'n'], ['povalue', 'PO Value', 'num', 0, 1], ['pono', 'PO No.', 'text', 0, 1], ['status', 'PO Release Status', 'sel', PR_STS, 1], ['aging2', 'Aging PR to PO (days)', 'n'], ['gl', 'GL Code', 'text', 0, 1], ['cc', 'Cost Centre', 'text', 0, 1], ['a1', 'Approver 1', 'sel', PR_YN, 1], ['a3', 'Approver 3', 'sel', PR_YN, 1], ['a4', 'Approver 4', 'sel', PR_YN, 1], ['delivered', 'Material Delivered', 'text', 0, 1], ['invoices', 'Invoices', 'text', 0, 1], ['detail', 'Detailed Status', 'area', 0, 1], ['holder', 'PR Holder Name', 'text', 0, 1], ['poassign', 'PO Assign', 'text', 0, 1], ['vendor', 'Vendor Name / Contact No.', 'text', 0, 1], ['company', 'Company Name', 'text', 0, 1], ['by', 'Entered by', 'text'], ['at', 'Entered at', 'text']] }
+  };
+  function prAllowed() { return !!session && !(session.role === 'staff' && !isSupervisor()); }
+  function paintPrMenu() { var m = $('menu-pr'); if (m) m.style.display = prAllowed() ? '' : 'none'; }
+  function injectPr() {
+    if ($('screen-pr')) { paintPrMenu(); return; }
+    var anchor = $('screen-bd') || $('screen-ptw') || $('screen-dlog') || $('screen-readings'); if (!anchor) return;
+    anchor.insertAdjacentHTML('afterend', '<section class="screen-view" id="screen-pr"><div class="op-screen-header"><button class="op-back-btn" onclick="openModule(\'screen-dashboard\')"><i class="fa-solid fa-arrow-left"></i> Dashboard</button><div class="op-title-area" style="text-align:right"><h2><i class="fa-solid fa-file-invoice"></i> Pre PR &amp; PO</h2><p>Service &amp; Material · Hold / WIP / Released</p></div></div><div id="pr-body"></div></section>');
+    var bdItem = document.getElementById('menu-bd');
+    if (bdItem && !document.getElementById('menu-pr')) bdItem.insertAdjacentHTML('afterend', '<div class="menu-item" id="menu-pr" style="display:none" onclick="openModule(\'screen-pr\')"><i class="fa-solid fa-file-invoice"></i><span>Pre PR &amp; PO</span></div>');
+    paintPrMenu();
+  }
+  function prAll() { return prCache.svc.map(function (x) { return Object.assign({ k: 'svc' }, x); }).concat(prCache.mat.map(function (x) { return Object.assign({ k: 'mat' }, x); })); }
+  function prPull() {
+    if (!navigator.onLine || !prAllowed()) return Promise.resolve();
+    return api('pr_list', {}).then(function (r) { if (r && r.ok) { prCache = { svc: r.svc || [], mat: r.mat || [] }; LS.set('ghq_pr', { svc: prCache.svc.slice(0, 300), mat: prCache.mat.slice(0, 300) }); } }).catch(function () {});
+  }
+  function prFilter(f) { prStat = f; renderPr(); }
+  function prKindF(k) { prKind = k; renderPr(); }
+  function prSearch(v) { prQ = String(v || '').toLowerCase(); renderPr(true); }
+  function prMoney(v) { return v === '' || v == null || isNaN(Number(v)) ? '—' : '₹ ' + Number(v).toLocaleString('en-IN'); }
+  function renderPr(keepFocus) {
+    var el = $('pr-body'); if (!el) return;
+    var all = prAll(), cnt = { HOLD: 0, WIP: 0, RELEASED: 0 };
+    all.forEach(function (x) { if (cnt[x.status] !== undefined) cnt[x.status]++; });
+    var list = all.filter(function (x) {
+      var st = prStat === 'All' ? true : prStat === 'Open' ? (x.status === 'HOLD' || x.status === 'WIP') : x.status === prStat;
+      return st && (prKind === 'All' || x.k === prKind) && (!prQ || JSON.stringify(x).toLowerCase().indexOf(prQ) >= 0);
+    });
+    if (prStat === 'Open') list.sort(function (a, b) { return (Number(b.aging2 !== undefined && b.aging2 !== '' ? b.aging2 : b.aging) || 0) - (Number(a.aging2 !== undefined && a.aging2 !== '' ? a.aging2 : a.aging) || 0); });
+    function kp(l, v, c) { return '<div class="op-item-card" style="flex:1;min-width:22%;text-align:center;padding:8px"><div style="font-size:.62rem;color:var(--text-muted)">' + l + '</div><div style="font-size:1.1rem;font-weight:700;color:' + (c || 'var(--gold-light)') + '">' + v + '</div></div>'; }
+    var h = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' + kp('HOLD', cnt.HOLD, '#f87171') + kp('WIP', cnt.WIP, '#fbbf24') + kp('RELEASED', cnt.RELEASED, '#34d399') + kp('TOTAL', all.length) + '</div>' +
+      '<div class="ghq-grid2" style="margin-bottom:8px">' + (canHold() ? '<button class="btn-gold-solid" onclick="GHQ.prNew()"><i class="fa-solid fa-plus"></i> New Entry</button>' : '<span></span>') + (canDownload() ? '<button class="btn-gold-solid" onclick="GHQ.prExcel()"><i class="fa-solid fa-file-excel"></i> Download Excel</button>' : '<span></span>') + '</div>' +
+      '<div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap">' + [['Open', 'Hold + WIP'], ['HOLD', 'Hold'], ['WIP', 'WIP'], ['RELEASED', 'Released'], ['All', 'All']].map(function (f) { return '<button class="ghq-btn' + (prStat === f[0] ? '' : ' ghost') + '" style="width:auto;padding:6px 10px" onclick="GHQ.prFilter(\'' + f[0] + '\')">' + f[1] + '</button>'; }).join('') + '</div>' +
+      '<div style="display:flex;gap:6px;margin-bottom:8px">' + [['All', 'Service + Material'], ['svc', 'Service'], ['mat', 'Material']].map(function (f) { return '<button class="ghq-btn' + (prKind === f[0] ? '' : ' ghost') + '" style="width:auto;padding:6px 10px" onclick="GHQ.prKindF(\'' + f[0] + '\')">' + f[1] + '</button>'; }).join('') + '</div>' +
+      '<input id="pr-q" class="ghq-input" placeholder="Search description, PR No., PO No., area…" value="' + esc(prQ) + '" oninput="GHQ.prSearch(this.value)">';
+    if (!navigator.onLine) h += '<div class="ghq-note">Offline — showing last saved list. New entries need internet.</div>';
+    if (!list.length) h += '<div class="ghq-note">' + (prBusy ? 'Loading…' : 'Nothing here.') + '</div>';
+    list.slice(0, 150).forEach(function (x) {
+      var col = x.status === 'HOLD' ? '#f87171' : x.status === 'WIP' ? '#fbbf24' : '#34d399', svc = x.k === 'svc', form = svc ? x.preprno : x.kelsa, val = svc ? x.amount : x.povalue, age = svc ? x.aging : x.aging2;
+      h += '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">' + (svc ? 'Service' : 'Material') + (x.prno ? ' · PR ' + esc(x.prno) : '') + '</span><span style="font-size:.75rem;font-weight:700;color:' + col + '">' + esc(x.status || '—') + '</span></div>' +
+        '<div class="op-item-desc">' + esc(x.desc) + '</div>' +
+        '<div class="ghq-note" style="margin:2px 0">' + esc(x.area || '') + (form ? ' · Pre-PR: ' + esc(form) : '') + (x.preprdate ? ' · Pre-PR date ' + esc(fmtDate(x.preprdate, x.preprdate)) : '') + (x.prdate ? ' · PR date ' + esc(fmtDate(x.prdate, x.prdate)) : '') + '</div>' +
+        '<div class="ghq-note" style="margin:2px 0">' + (svc ? 'Amount ' : 'PO value ') + esc(prMoney(val)) + (x.pono ? ' · PO ' + esc(x.pono) : '') + (age !== '' && age != null ? ' · <b>' + esc(age) + ' days</b>' + (x.status === 'RELEASED' ? ' (PR to PO)' : ' pending') : '') + '</div>' +
+        (x.detail ? '<div class="ghq-note" style="margin:2px 0">' + esc(x.detail) + '</div>' : '') +
+        '<div class="op-item-foot"><span class="ghq-note" style="margin:0">' + esc(svc ? (x.assign || '') : (x.holder || '')) + '</span><span>' + (canHold() ? '<button class="btn-gold-solid" onclick="GHQ.prForm(\'' + x.k + '\',' + x.r + ')">Update</button>' : '<button class="btn-gold-outline" onclick="GHQ.prForm(\'' + x.k + '\',' + x.r + ')">View</button>') + '</span></div></div>';
+    });
+    el.innerHTML = h;
+    if (keepFocus) { var q = $('pr-q'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (e) {} } }
+  }
+  function prNew() {
+    if (!canHold()) { toast('Only Supervisor / Engineer / Admin can enter'); return; }
+    modal('<h3 class="ghq-h3">New Entry</h3><div class="ghq-note">Which tracker sheet is this entry for?</div>' +
+      '<button class="ghq-btn" style="margin-bottom:8px" onclick="GHQ.prForm(\'svc\')"><i class="fa-solid fa-screwdriver-wrench"></i> Service (Service PR-PO)</button>' +
+      '<button class="ghq-btn" style="margin-bottom:8px" onclick="GHQ.prForm(\'mat\')"><i class="fa-solid fa-boxes-stacked"></i> Material (Material PR-PO)</button>' +
+      '<button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button>');
+  }
+  function prForm(kind, r) {
+    var d = PR_DEF[kind], x = r ? prCache[kind].filter(function (z) { return z.r === r; })[0] : null, can = canHold(), now = new Date(), h = '';
+    d.cols.forEach(function (c) {
+      if (!c[4]) return;
+      var id = 'pr-f-' + c[0], v = x ? (x[c[0]] || '') : (c[0] === 'prdate' || (c[0] === 'preprdate' && kind === 'mat') ? ymdOf(now) : c[0] === 'status' ? 'WIP' : '');
+      h += '<label class="ghq-lbl">' + esc(c[1]) + '</label>';
+      if (c[2] === 'sel') h += '<select id="' + id + '" class="cal-select" style="width:100%"' + (can ? '' : ' disabled') + '>' + c[3].map(function (o) { return '<option value="' + esc(o) + '"' + (o === v ? ' selected' : '') + '>' + esc(o || '—') + '</option>'; }).join('') + '</select>';
+      else if (c[2] === 'area') h += '<textarea id="' + id + '" class="ghq-input" rows="3"' + (can ? '' : ' readonly') + '>' + esc(v) + '</textarea>';
+      else h += '<input id="' + id + '" class="ghq-input"' + (c[2] === 'date' ? ' type="date"' : c[2] === 'num' ? ' inputmode="decimal"' : '') + ' value="' + esc(v) + '"' + (can ? '' : ' readonly') + '>';
+    });
+    modal('<h3 class="ghq-h3">' + (x ? 'Sr. ' + esc(x.sr) + ' · ' : 'New ') + d.name + ' PR-PO</h3>' + (x ? '' : '<div class="ghq-note">Saved in the “' + d.sheet + '” sheet. Sr. No. and Aging are filled automatically.</div>') +
+      '<input type="hidden" id="pr-r" value="' + (x ? x.r : '') + '"><input type="hidden" id="pr-sr" value="' + (x ? esc(x.sr) : '') + '"><input type="hidden" id="pr-kind" value="' + kind + '">' + h +
+      '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">' + (can ? 'Cancel' : 'Close') + '</button>' + (can ? '<button class="ghq-btn" id="pr-save" onclick="GHQ.prSave()">Save</button>' : '<span></span>') + '</div>');
+  }
+  function prSave() {
+    var kind = $('pr-kind').value, r = Number($('pr-r').value || 0), e = {};
+    PR_DEF[kind].cols.forEach(function (c) { if (c[4]) e[c[0]] = (($('pr-f-' + c[0]) || {}).value || '').trim(); });
+    if (!e.desc) { toast('Enter the description'); return; }
+    if (e.status === 'RELEASED' && !e.pono) { if (!confirm('PO No. is empty for a RELEASED entry. Save anyway?')) return; }
+    if (!navigator.onLine) { toast('Internet required'); return; }
+    var b = $('pr-save'); if (b) b.disabled = true;
+    api(r ? 'pr_update' : 'pr_add', { kind: kind, r: r, sr: $('pr-sr').value, e: e }).then(function (res) {
+      if (!res.ok) throw new Error(res.error || 'error');
+      closeModal(); toast('✔ Saved'); return prPull().then(function () { renderPr(); });
+    }).catch(function (er) { if (b) b.disabled = false; toast('Error: ' + (er && er.message || er)); });
+  }
+  function prExcel() {
+    if (!canDownload()) { toast('Excel download is for Admin / Engineer / RIL / PM / APM'); return; }
+    var H = function (t) { return { v: t, s: 1 }; }, sheets = [];
+    ['svc', 'mat'].forEach(function (k) {
+      var d = PR_DEF[k], rows = [d.cols.map(function (c) { return H(c[1].replace(' *', '')); })];
+      prCache[k].slice().reverse().forEach(function (x) { rows.push(d.cols.map(function (c) { var v = x[c[0]]; return c[2] === 'date' ? (v ? fmtDate(v, v) : '') : (c[2] === 'num' || c[2] === 'n') ? (v === '' || v == null || isNaN(Number(v)) ? (v || '') : Number(v)) : (v == null ? '' : v); })); });
+      sheets.push({ name: d.sheet, cols: d.cols.map(function (c) { return c[2] === 'area' ? 50 : c[2] === 'date' ? 14 : 18; }), rows: rows, freeze: true });
+    });
+    saveBytes('PR_Tracker_GHQ_' + stamp() + '.xlsx', XLSX_MIME, XlsxLite.build(sheets));
   }
 
   /* ===== Spares & Consumables (incl. LOTO locks and tags) ===== */
@@ -1160,12 +1259,14 @@
     window.openModule = function (id, tab) {
       if (id === 'screen-users' && !(session && session.role === 'admin')) { toast('Only Admin can manage users and PINs'); return; }
       if (id === 'screen-backup' && !isAdm()) { toast('Admin only'); return; }
+      if (id === 'screen-pr' && !prAllowed()) { toast('Not available for your role'); return; }
       om(id, tab);
-      var sub = $('top-bar-sub'), titles = { 'screen-entries': 'My Entries', 'screen-dlog': 'Daily Log', 'screen-ptw': 'Permit to Work & LOTO', 'screen-bd': 'Breakdowns', 'screen-sp': 'Spares & Consumables', 'screen-mis': 'MIS & Consumption', 'screen-dg': 'DG & Fuel · Load Trial', 'screen-assets': 'Asset Master & QR', 'screen-reports': 'O&M Reports', 'screen-users': 'Admin · Users', 'screen-backup': 'Admin · Backup & Restore' };
+      var sub = $('top-bar-sub'), titles = { 'screen-entries': 'My Entries', 'screen-dlog': 'Daily Log', 'screen-ptw': 'Permit to Work & LOTO', 'screen-bd': 'Breakdowns', 'screen-pr': 'Pre PR & PO', 'screen-sp': 'Spares & Consumables', 'screen-mis': 'MIS & Consumption', 'screen-dg': 'DG & Fuel · Load Trial', 'screen-assets': 'Asset Master & QR', 'screen-reports': 'O&M Reports', 'screen-users': 'Admin · Users', 'screen-backup': 'Admin · Backup & Restore' };
       if (titles[id] && sub) sub.textContent = titles[id];
       if (id === 'screen-amc') { try { injectAmc(); } catch (e) {} pullAmcPpm(); }
       if (id === 'screen-sp') { renderSp(); spBusy = true; spPull().then(function () { spBusy = false; renderSp(); }); }
       if (id === 'screen-mis') { renderMis(); Promise.all([bdPull(), ptwPull(), spPull(), Promise.resolve().then(function () { return LOCAL ? 0 : pullAll(); }).catch(function () {})]).then(renderMis, renderMis); }
+      if (id === 'screen-pr') { renderPr(); prBusy = true; prPull().then(function () { prBusy = false; renderPr(); }); }
       if (id === 'screen-bd') { renderBd(); bdBusy = true; bdPull().then(function () { bdBusy = false; renderBd(); }); }
       if (id === 'screen-ptw') { renderPtw(); ptwBusy = true; ptwPull().then(function () { ptwBusy = false; renderPtw(); }); }
       if (id === 'screen-dlog') { renderDlog(); pullDtpl(); pullChecklists().then(renderDlog); }
@@ -1629,7 +1730,7 @@
       '<div id="ro-pdf"></div>' +
       '<div class="sub-section-box"><div class="cal-weekdays"><span class="sun">Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>' +
       '<div class="cal-grid" id="ro-grid" style="margin-top:6px"></div></div>' +
-      '<div id="ro-day"></div><div id="ro-legend"></div><div id="ro-admin"></div>');
+      '<div id="ro-day"></div><div id="ro-chg"></div><div id="ro-legend"></div><div id="ro-admin"></div>');
     sec('screen-users',
       '<div class="op-screen-header"><button class="op-back-btn" onclick="openModule(\'screen-dashboard\')"><i class="fa-solid fa-arrow-left"></i> Back</button>' +
       '<div class="op-title-area"><h2><i class="fa-solid fa-users-gear"></i> Users</h2><p>Name + PIN logins</p></div></div>' +
@@ -1802,6 +1903,7 @@
         $('ghq-login').style.display = 'none'; start(); return;
       }
       if (r.error === 'auth') err('Wrong name or PIN');
+      else if (r.error === 'shift') err(r.msg || 'Login is allowed only during your shift.');
       else err('Server problem: ' + r.error + '. Admin: run setup in Apps Script and redeploy.');
     }).catch(function (e) {
       if (String(e && e.message) === 'BAD_REPLY') { err('Cannot talk to the server. Admin: check the web app URL in config.js and that the deployment access is "Anyone".'); return; }
@@ -1809,6 +1911,10 @@
       if (prev && prev.name.toLowerCase() === name.toLowerCase() && prev.pin === pin) { session = prev; $('ghq-login').style.display = 'none'; start(); }
       else err('No internet — first login needs internet');
     }).then(function () { btn.disabled = false; });
+  }
+  function recheckShift() {                           // plain Staff who open the app after their shift ended are logged out (server decides)
+    if (!session || session.role !== 'staff') return;
+    api('login').then(function (r) { if (r && r.ok === false && r.error === 'shift') forceLogout(r.msg || 'Your shift is over.'); }).catch(function () {});
   }
   function forceLogout(msg) { var NP0 = natNotify(); if (NP0) try { NP0.clear().catch(function () {}); } catch (e) {} LS.del('ghq_session'); session = null; if (timer) clearInterval(timer); showLogin(msg); }
   function logout() {
@@ -1835,12 +1941,12 @@
     var pill = $('ghq-pill');
     if (!pill) { var last = document.querySelector('.status-ribbon').lastElementChild; last.innerHTML = '<span id="ghq-pill" class="ghq-pill ok" onclick="GHQ.syncNow()"></span>'; }
     var m = document.querySelector('.sidebar-menu'); if (m) { m.querySelectorAll('[data-ghq]').forEach(function (n) { n.remove(); }); }
-    ensureScreens(); injectMenus(); injectReportBox(); injectFeederBox();
+    ensureScreens(); injectMenus(); injectPr(); paintPrMenu(); injectReportBox(); injectFeederBox();
     document.querySelectorAll('.btn-excel-gen[onclick*="exportTicketsToExcel"]').forEach(function (b) { b.style.display = canDownload() ? '' : 'none'; });
     rebuild(); updatePill(); injectPpmAdd();
     var NP = natNotify(); if (NP) { try { NP.ask().catch(function () {}); } catch (e) {} notifyCfg(null); }
     openModule('screen-dashboard');
-    sync();
+    sync(); recheckShift();
     if (timer) clearInterval(timer);
     timer = setInterval(sync, 60000);
   }
@@ -2898,9 +3004,57 @@
     return rows;
   }
 
+  /* ---------- shift changes: Supervisor / Engineer enter name + date + shift; it overrides the roster for that day and everyone sees it ---------- */
+  function withShiftChanges(key, r) {
+    if (!r) return r;
+    var out = { people: r.people.map(function (pp) { return { n: pp.n, c: pp.c.slice() }; }) };
+    shChg.forEach(function (x) {
+      if (String(x.date).slice(0, 7) !== key) return;
+      var di = +String(x.date).slice(8, 10) - 1, nm = String(x.name).toLowerCase(), pp = out.people.filter(function (q) { return String(q.n).toLowerCase() === nm; })[0];
+      if (!pp) { pp = { n: x.name, c: [] }; out.people.push(pp); }
+      while (pp.c.length < 31) pp.c.push('');
+      pp.c[di] = x.code;
+    });
+    return out;
+  }
+  function paintShiftChg(key) {
+    var box = $('ro-chg'); if (!box) return;
+    var list = shChg.filter(function (x) { return String(x.date).slice(0, 7) === key; }), h = '';
+    if (canHold()) {
+      var codes = shiftsInfo.map(function (x) { return x.code; }).concat(OFF_CODES.filter(function (c) { return c !== '-' && shiftsInfo.every(function (x) { return x.code !== c; }); }).slice(0, 3));
+      var names = unames.length ? unames : [];
+      h += '<div class="sub-section-box"><div class="sub-section-header">Shift change</div>' +
+        '<div class="ghq-note">If a shift changes, select the staff, the date and the new shift. It is applied from that day and everyone sees it.</div>' +
+        '<label class="ghq-lbl">Staff name</label><select id="sc-name" class="cal-select" style="width:100%"><option value="">— Select —</option>' + names.map(function (n) { return '<option>' + esc(n) + '</option>'; }).join('') + '</select>' +
+        '<div class="ghq-grid2"><div><label class="ghq-lbl">Date</label><input id="sc-date" type="date" class="ghq-input" value="' + ymdOf(new Date(roY, roM, roDay)) + '"></div>' +
+        '<div><label class="ghq-lbl">Shift</label><select id="sc-code" class="cal-select" style="width:100%">' + codes.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></div></div>' +
+        '<button class="ghq-btn" onclick="GHQ.shChgSave()">Apply shift change</button></div>';
+    }
+    h += '<div class="sub-section-box"><div class="sub-section-header">Shift changes · ' + esc($('ro-title').textContent) + '</div>' +
+      (list.length ? list.map(function (x) {
+        return '<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed rgba(212,175,55,.15)">' + chip(x.code, true) +
+          '<div style="flex:1;font-size:.82rem;color:#e2e8f0"><b>' + esc(x.name) + '</b> · ' + esc(fmtDate(x.date, x.date)) + '<div style="font-size:.7rem;color:var(--text-muted)">' + esc(shiftLabel(x.code) || (isOff(x.code) ? 'Off / leave' : '')) + (x.by ? ' · by ' + esc(x.by) : '') + '</div></div>' +
+          (canHold() ? '<button class="ghq-btn ghost" style="width:auto;padding:4px 10px" onclick="GHQ.shChgDel(\'' + esc(x.date) + '\',\'' + esc(x.name).replace(/\'/g, '') + '\')">Remove</button>' : '') + '</div>';
+      }).join('') : '<div class="ghq-note">No shift changes this month.</div>') + '</div>';
+    box.innerHTML = h;
+  }
+  function shChgSave() {
+    var name = $('sc-name').value, date = $('sc-date').value, code = $('sc-code').value;
+    if (!name) { toast('Select the staff name'); return; }
+    if (!date) { toast('Select the date'); return; }
+    api('shiftchg_add', { name: name, date: date, code: code }).then(function (r) {
+      if (!r.ok) throw new Error(r.error === 'auth' ? 'Not allowed' : r.error);
+      toast('✔ Shift changed: ' + name + ' · ' + fmtDate(date, date) + ' · ' + code); return pullShifts();
+    }).catch(function (e) { toast(String(e && e.message) === 'Failed to fetch' ? 'Internet required' : 'Error: ' + (e && e.message || e)); });
+  }
+  function shChgDel(date, name) {
+    if (!confirm('Remove this shift change? The roster shift applies again.')) return;
+    api('shiftchg_del', { date: date, name: name }).then(function (r) { if (!r.ok) throw new Error(r.error); return pullShifts(); })
+      .catch(function (e) { toast('Error: ' + (e && e.message || e)); });
+  }
   function renderRoster() {
     if (!roInit) { var n = new Date(); roY = n.getFullYear(); roM = n.getMonth(); roDay = n.getDate(); roInit = true; }
-    var key = monthKey(), r = roster[key], n = new Date(roY, roM + 1, 0).getDate(), first = new Date(roY, roM, 1).getDay();
+    var key = monthKey(), r = withShiftChanges(key, roster[key]), n = new Date(roY, roM + 1, 0).getDate(), first = new Date(roY, roM, 1).getDay();
     if (roDay > n) roDay = n;
     $('ro-title').textContent = new Date(roY, roM, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
     $('ro-sub').textContent = r ? r.people.length + ' people' : 'No roster uploaded for this month';
@@ -2949,6 +3103,7 @@
     var codes = Object.keys(used);
     $('ro-legend').innerHTML = codes.length ? '<div class="ghq-note" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' + codes.map(function (c) { return chip(c, false) + ' ' + esc(shiftLabel(c)); }).join(' &nbsp; ') + '</div>' : '';
 
+    paintShiftChg(key);
     // admin tools
     var ab = $('ro-admin');
     ab.innerHTML = !canAdmin() ? '' : '<div class="sub-section-box"><div class="sub-section-header">Admin — ' + esc($('ro-title').textContent) + '</div>' +
@@ -3003,11 +3158,11 @@
       .catch(function (e) { toast(String(e && e.message) === 'Failed to fetch' ? 'Internet required' : 'PDF not saved: ' + (e && e.message || e)); });
   }
   function pullShifts() {
-    return api('shifts_list').then(function (r) {
-      if (!r || !r.ok || !Array.isArray(r.shifts)) return;
-      shiftsInfo = r.shifts; LS.set('ghq_shifts', shiftsInfo);
-      var sc = $('screen-roster'); if (sc && sc.classList.contains('active')) renderRoster();
-    }).catch(function () {});
+    return Promise.all([
+      api('shifts_list').then(function (r) { if (r && r.ok && Array.isArray(r.shifts)) { shiftsInfo = r.shifts; LS.set('ghq_shifts', shiftsInfo); } }).catch(function () {}),
+      api('shiftchg_list').then(function (r) { if (r && r.ok && Array.isArray(r.list)) { shChg = r.list; LS.set('ghq_shchg', shChg); } }).catch(function () {}),
+      canHold() ? api('users_public').then(function (r) { if (r && r.ok && Array.isArray(r.users)) { unames = r.users; LS.set('ghq_unames', unames); } }).catch(function () {}) : null
+    ]).then(function () { var sc = $('screen-roster'); if (sc && sc.classList.contains('active')) renderRoster(); });
   }
 
   /* ---------- auto-update: new app files are published to GitHub Pages; the app fetches and runs them (no new APK) ---------- */
@@ -3034,11 +3189,11 @@
   window.GHQ = {
     saveReading: saveReading, login: login, logout: logout, syncNow: function () { lastErr = ''; sync().then(function () { toast(lastErr ? 'Sync error: ' + lastErr : feedersInfo.err ? 'Feeders list not loaded: ' + feedersInfo.err : '✔ Synced' + (feedersInfo.n ? ' · ' + feedersInfo.n + ' feeders' : '')); var b = $('bk-status'); if (b) renderBackup(); }); },
     monthlyReport: monthlyReport, addFeeders: addFeeders, checkServer: checkServer, renderEntries: renderEntries, saveUser: saveUser, editUser: editUser, removeUser: removeUser,
-    roMonth: roMonth, roPick: roPick, roTogglePdf: roTogglePdf, roTemplate: roTemplate, roUpload: roUpload, roUploadPdf: roUploadPdf, _parseRoster: parseRoster, _parseCsv: parseCsv, _clShow: clShow, _lastEvent: function () { return events[events.length - 1] || queue[queue.length - 1] || null; }, clSet: clSet, clAllOk: clAllOk, clSubmit: clSubmit, clView: clView, _ppmTest: function (rows, evs, items) { ppmRows = rows; ppmLog = {}; ppmLogId = {}; evs.forEach(apply); clItems = items; var out = {}; rows.forEach(function (e) { var ev = ppmEval(e); out[e.name] = { dates: ev.dates, wait: ev.wait, last: lastDone(e), next: ymdOf(nextDue(e)) }; }); return out; }, _astTest: function (items) { assets = { cats: ['Electrical', 'HVAC', 'Plumbing', 'Other'], items: items, canEdit: true }; renderAssets(); }, astScan: astScan, astImport: astImport, astFind: astFind, astForm: astForm, astSave: astSave, astShow: astShow, astOpen: astOpen, astSearch: astSearch, astLabel: astLabel, astLabels: astLabels, _repTest: function (t, st, en, cells, edit) { repExtra = {}; repCtx = { no: 'TEST', type: t, start: st, end: en, status: 'Pending Engineer', can: true, edit: !!edit, cells: cells }; rform(); }, repGen: repGen, repOpen: repOpen, repClose: repClose, repSave: repSave, repAct: repAct, repAddRow: repAddRow, repDl: repDl, repRegen: repRegen, dgStart: dgStart, dgStartSubmit: dgStartSubmit, dgOpen: dgOpen, dgSet: dgSet, dgSubmit: dgSubmit, dgAct: dgAct, _dgCalc: dgCalc, clAct: clAct, clEdit: clEdit, notifSetup: notifSetup, amcCat: amcCat, ctNew: ctNew, ctForm: ctForm, ctSave: ctSave, ctFilter: ctFilter, ctRender: ctRenderMaster, ctExcel: ctExcel, _ctSet: function (d) { ctData = d; renderAMCDashboard(); renderAMCMaster(); }, spSet: spSet, spItemForm: spItemForm, spItemSave: spItemSave, spTxnForm: spTxnForm, spTxnSave: spTxnSave, spExcel: spExcel, misSet: misSet, misExcel: misExcel, _spSet: function (a, b) { spItems = a; spLog = b || []; renderSp(); }, _misMonth: function (m) { misMonth = m; renderMis(); }, bdGo: bdGo, bdForm: bdForm, bdSave: bdSave, bdExcel: bdExcel, bdFilter: bdFilter, bdSearch: bdSearch, _bdSet: function (a) { bdCache = a; renderBd(); paintBdDash(); }, ptwGo: ptwGo, ptwSwitch: ptwSwitch, ptwSearch: ptwSearch, ptwForm: ptwForm, ptwSave: ptwSave, ptwClose: ptwClose, ptwReopen: ptwReopen, ptwSet: ptwSet, lotoForm: lotoForm, lotoSave: lotoSave, ptwExcel: ptwExcel, _ptwSet: function (a, b) { ptwCache = a; lotoCache = b; renderPtw(); }, amcPick: amcPick, amcUpload: amcUpload, amcAddForm: amcAddForm, amcAddSave: amcAddSave, amcExcel: amcExcel, _amcSet: function (l) { amcPpmCache = l; amcApply(); }, dlOpen: dlOpen, dlDraft: dlDraft, dlSubmit: dlSubmit, _dlSet: function (t) { dailyTpl = t; renderDlog(); }, mwForm: mwForm, mwSave: mwSave, mwDone: mwDone, mwDoneSave: mwDoneSave, mwExcel: mwExcel, mwExcelAll: mwExcelAll, _ops: renderOps, _ghqCards: renderGhqCards, ppmPdf: ppmPdf, ppmAdd: ppmAdd, ppmAddSubmit: ppmAddSubmit, ppmOpen: ppmOpen, ppmDone: ppmDone, closeModal: closeModal, backupNow: backupNow, downloadJSON: downloadJSON, downloadReadings: downloadReadings, restore: restore,
+    prNew: prNew, prForm: prForm, prSave: prSave, prFilter: prFilter, prKindF: prKindF, prSearch: prSearch, prExcel: prExcel, shChgSave: shChgSave, shChgDel: shChgDel, roMonth: roMonth, roPick: roPick, roTogglePdf: roTogglePdf, roTemplate: roTemplate, roUpload: roUpload, roUploadPdf: roUploadPdf, _parseRoster: parseRoster, _parseCsv: parseCsv, _clShow: clShow, _lastEvent: function () { return events[events.length - 1] || queue[queue.length - 1] || null; }, clSet: clSet, clAllOk: clAllOk, clSubmit: clSubmit, clView: clView, _ppmTest: function (rows, evs, items) { ppmRows = rows; ppmLog = {}; ppmLogId = {}; evs.forEach(apply); clItems = items; var out = {}; rows.forEach(function (e) { var ev = ppmEval(e); out[e.name] = { dates: ev.dates, wait: ev.wait, last: lastDone(e), next: ymdOf(nextDue(e)) }; }); return out; }, _astTest: function (items) { assets = { cats: ['Electrical', 'HVAC', 'Plumbing', 'Other'], items: items, canEdit: true }; renderAssets(); }, astScan: astScan, astImport: astImport, astFind: astFind, astForm: astForm, astSave: astSave, astShow: astShow, astOpen: astOpen, astSearch: astSearch, astLabel: astLabel, astLabels: astLabels, _repTest: function (t, st, en, cells, edit) { repExtra = {}; repCtx = { no: 'TEST', type: t, start: st, end: en, status: 'Pending Engineer', can: true, edit: !!edit, cells: cells }; rform(); }, repGen: repGen, repOpen: repOpen, repClose: repClose, repSave: repSave, repAct: repAct, repAddRow: repAddRow, repDl: repDl, repRegen: repRegen, dgStart: dgStart, dgStartSubmit: dgStartSubmit, dgOpen: dgOpen, dgSet: dgSet, dgSubmit: dgSubmit, dgAct: dgAct, _dgCalc: dgCalc, clAct: clAct, clEdit: clEdit, notifSetup: notifSetup, amcCat: amcCat, ctNew: ctNew, ctForm: ctForm, ctSave: ctSave, ctFilter: ctFilter, ctRender: ctRenderMaster, ctExcel: ctExcel, _ctSet: function (d) { ctData = d; renderAMCDashboard(); renderAMCMaster(); }, spSet: spSet, spItemForm: spItemForm, spItemSave: spItemSave, spTxnForm: spTxnForm, spTxnSave: spTxnSave, spExcel: spExcel, misSet: misSet, misExcel: misExcel, _spSet: function (a, b) { spItems = a; spLog = b || []; renderSp(); }, _misMonth: function (m) { misMonth = m; renderMis(); }, bdGo: bdGo, bdForm: bdForm, bdSave: bdSave, bdExcel: bdExcel, bdFilter: bdFilter, bdSearch: bdSearch, _bdSet: function (a) { bdCache = a; renderBd(); paintBdDash(); }, ptwGo: ptwGo, ptwSwitch: ptwSwitch, ptwSearch: ptwSearch, ptwForm: ptwForm, ptwSave: ptwSave, ptwClose: ptwClose, ptwReopen: ptwReopen, ptwSet: ptwSet, lotoForm: lotoForm, lotoSave: lotoSave, ptwExcel: ptwExcel, _ptwSet: function (a, b) { ptwCache = a; lotoCache = b; renderPtw(); }, amcPick: amcPick, amcUpload: amcUpload, amcAddForm: amcAddForm, amcAddSave: amcAddSave, amcExcel: amcExcel, _amcSet: function (l) { amcPpmCache = l; amcApply(); }, dlOpen: dlOpen, dlDraft: dlDraft, dlSubmit: dlSubmit, _dlSet: function (t) { dailyTpl = t; renderDlog(); }, mwForm: mwForm, mwSave: mwSave, mwDone: mwDone, mwDoneSave: mwDoneSave, mwExcel: mwExcel, mwExcelAll: mwExcelAll, _ops: renderOps, _ghqCards: renderGhqCards, ppmPdf: ppmPdf, ppmAdd: ppmAdd, ppmAddSubmit: ppmAddSubmit, ppmOpen: ppmOpen, ppmDone: ppmDone, closeModal: closeModal, backupNow: backupNow, downloadJSON: downloadJSON, downloadReadings: downloadReadings, restore: restore,
     _buildSheets: buildPanelSheets, _monthTasks: monthTasks, _state: function () { return { session: session, queue: queue.length, events: events.length }; }
   };
 
-  paintTicketBadge(); setInterval(paintTicketBadge, 15000); injectDailyLog(); injectPtw(); injectBd(); injectSpares(); injectMis(); injectAmc(); injectPhotoFields(); injectReportBox(); checkUpdate(); window.__GHQ_BOOTED = true;
+  paintTicketBadge(); setInterval(paintTicketBadge, 15000); injectDailyLog(); injectPtw(); injectBd(); injectPr(); injectSpares(); injectMis(); injectAmc(); injectPhotoFields(); injectReportBox(); checkUpdate(); window.__GHQ_BOOTED = true;
   idbOpen().then(qAll).then(function (q) {
     queue = q;
     if (NOT_CONFIGURED) { showLogin(''); return; }
