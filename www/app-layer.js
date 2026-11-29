@@ -6,7 +6,7 @@
   var API = (CFG.API_URL && !/PASTE/.test(CFG.API_URL)) ? CFG.API_URL : '';
   var LOCAL = !API;
   var BUILD = window.__GHQ_CACHED || window.GHQ_BUILD || 'dev';
-  var VERSION = 'v8.17 · build ' + BUILD;
+  var VERSION = 'v8.18 · build ' + BUILD;
   var NOT_CONFIGURED = LOCAL && !CFG.LOCAL_TEST;       // release app without a server URL must NOT silently run offline
 
   /* ---------- tiny helpers ---------- */
@@ -600,7 +600,7 @@
   }
 
   /* ===== Spares & Consumables (incl. LOTO locks and tags) ===== */
-  var spItems = LS.get('ghq_sp', []), spLog = LS.get('ghq_splog', []), spCat = 'All', spQ = '', spTab = 'stock', spBusy = false, SP_CATS = ['Electrical', 'HVAC', 'Plumbing', 'LOTO', 'Tag', 'Other'];
+  var spItems = LS.get('ghq_sp', []), spLog = LS.get('ghq_splog', []), spCat = 'All', spQ = '', spTab = 'stock', spBusy = false, SP_CATS = ['Electrical', 'HVAC', 'Plumbing', 'Carpenter', 'Civil', 'LOTO', 'Tag', 'Other'], spMonth = ymdOf(new Date()).slice(0, 7), spMon = { rows: [], log: [] };
   function injectSpares() {
     if ($('screen-sp')) return;
     var anchor = $('screen-bd') || $('screen-ptw') || $('screen-readings'); if (!anchor) return;
@@ -611,30 +611,42 @@
     if (!navigator.onLine) return Promise.resolve();
     return api('spares_list', {}).then(function (r) { if (r && r.ok) { spItems = r.items || []; spLog = r.log || []; LS.set('ghq_sp', spItems.slice(0, 400)); LS.set('ghq_splog', spLog.slice(0, 200)); } }).catch(function () {});
   }
-  function spSet(k, v) { if (k === 'cat') spCat = v; if (k === 'tab') spTab = v; if (k === 'q') { spQ = String(v || '').toLowerCase(); renderSp(true); return; } renderSp(); }
+  function spMonthPull() {
+    if (!navigator.onLine) return Promise.resolve();
+    return api('spares_month', { month: spMonth }).then(function (r) { if (r && r.ok) spMon = { rows: r.rows || [], log: r.log || [] }; }).catch(function () {});
+  }
+  function spSetMonth(v) { if (!/^\d{4}-\d{2}$/.test(v)) return; spMonth = v; spBusy = true; renderSp(); spMonthPull().then(function () { spBusy = false; renderSp(); }); }
+  function spSet(k, v) { if (k === 'cat') spCat = v; if (k === 'tab') { spTab = v; if (v === 'log') { spBusy = true; spMonthPull().then(function () { spBusy = false; renderSp(); }); } } if (k === 'q') { spQ = String(v || '').toLowerCase(); renderSp(true); return; } renderSp(); }
   function spLow(x) { return Number(x.stock) <= Number(x.min); }
   function renderSp(keepFocus) {
     var el = $('sp-body'); if (!el) return;
     var low = spItems.filter(spLow).length, lt = spItems.filter(function (x) { return x.cat === 'LOTO' || x.cat === 'Tag'; });
     function kp(l, v, c) { return '<div class="op-item-card" style="flex:1;min-width:30%;text-align:center;padding:8px"><div style="font-size:.62rem;color:var(--text-muted)">' + l + '</div><div style="font-size:1.1rem;font-weight:700;color:' + (c || 'var(--gold-light)') + '">' + v + '</div></div>'; }
     var h = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' + kp('ITEMS', spItems.length) + kp('LOW STOCK', low, low ? '#f87171' : '#34d399') + kp('LOTO & TAG', lt.length) + '</div>' +
-      '<div class="ghq-grid2" style="margin-bottom:8px"><button class="btn-gold-solid" onclick="GHQ.spItemForm()"' + (canHold() ? '' : ' style="display:none"') + '><i class="fa-solid fa-plus"></i> New item</button>' + (canDownload() ? '<button class="btn-gold-solid" onclick="GHQ.spExcel()"><i class="fa-solid fa-file-excel"></i> Download Excel</button>' : '<span></span>') + '</div>' +
+      '<div class="ghq-grid2" style="margin-bottom:8px"><button class="btn-gold-solid" onclick="GHQ.spItemForm()"' + (canHold() ? '' : ' style="display:none"') + '><i class="fa-solid fa-plus"></i> New entry</button><button class="btn-gold-solid" onclick="GHQ.spIssueForm()"><i class="fa-solid fa-arrow-right-from-bracket"></i> Issue material</button></div><div style="margin-bottom:8px">' + (canDownload() ? '<button class="btn-gold-solid" onclick="GHQ.spExcel()"><i class="fa-solid fa-file-excel"></i> Download Excel</button>' : '') + '</div>' +
       '<div style="display:flex;gap:6px;margin-bottom:8px"><button class="ghq-btn' + (spTab === 'stock' ? '' : ' ghost') + '" onclick="GHQ.spSet(\'tab\',\'stock\')">Stock</button><button class="ghq-btn' + (spTab === 'log' ? '' : ' ghost') + '" onclick="GHQ.spSet(\'tab\',\'log\')">Issue / Receive log</button></div>';
     if (!navigator.onLine) h += '<div class="ghq-note">Offline — showing last saved list. Stock changes need internet.</div>';
-    if (spTab === 'log') {
-      h += '<div class="section-title"><span>Recent movements</span><span style="font-size:.72rem;color:var(--cyan)">' + spLog.length + '</span></div>';
-      if (!spLog.length) h += '<div class="ghq-note">No movements yet.</div>';
-      spLog.slice(0, 100).forEach(function (l) { var c = l.type === 'Issue' ? '#f87171' : '#34d399'; h += '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">' + esc(l.code) + '</span><span style="font-size:.75rem;color:' + c + '">' + esc(l.type) + ' ' + (l.type === 'Adjust' ? (l.qty > 0 ? '+' : '') : '') + esc(l.qty) + '</span></div><div class="op-item-desc">' + esc(l.name) + '</div><div class="ghq-note" style="margin:2px 0">' + esc(fmtDate(l.date, l.date)) + ' ' + esc(l.time) + ' · Balance ' + esc(l.bal) + (l['for'] ? ' · ' + esc(l['for']) : '') + (l.ref ? ' · ' + esc(l.ref) : '') + ' · ' + esc(l.person || l.by) + '</div></div>'; });
+    if (spTab === 'log') {                                // month-wise: summary per item + that month's issue / receive entries
+      var mr = spMon.rows.filter(function (r) { return r.recv || r.issue || r.adj || r.open || r.close; });
+      h += '<div class="section-title"><span>Month</span><input type="month" id="sp-month" class="ghq-input" style="width:auto;margin:0" value="' + esc(spMonth) + '" onchange="GHQ.spSetMonth(this.value)"></div>';
+      if (spBusy) h += '<div class="ghq-note">Loading…</div>';
+      h += '<div class="section-title"><span>Stock summary · ' + esc(spMonth) + '</span><span style="font-size:.72rem;color:var(--cyan)">' + mr.length + ' items</span></div>';
+      if (!mr.length) h += '<div class="ghq-note">No stock movement in this month.</div>';
+      else h += '<div style="overflow-x:auto"><table style="width:100%;font-size:.72rem;border-collapse:collapse"><tr style="color:var(--gold-light);text-align:left"><th>Item No</th><th>Material</th><th>Open</th><th>In</th><th>Out</th><th>Close</th></tr>' +
+        mr.map(function (r) { return '<tr style="border-top:1px solid rgba(212,175,55,.15)"><td>' + esc(r.code) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.open) + '</td><td style="color:#34d399">' + esc(r.recv + (r.adj > 0 ? r.adj : 0)) + '</td><td style="color:#f87171">' + esc(r.issue + (r.adj < 0 ? -r.adj : 0)) + '</td><td><b>' + esc(r.close) + '</b> ' + esc(r.unit) + '</td></tr>'; }).join('') + '</table></div>';
+      h += '<div class="section-title"><span>Issue / Receive entries</span><span style="font-size:.72rem;color:var(--cyan)">' + spMon.log.length + '</span></div>';
+      if (!spMon.log.length) h += '<div class="ghq-note">No entries in this month.</div>';
+      spMon.log.slice(0, 150).forEach(function (l) { var c = l.type === 'Issue' ? '#f87171' : '#34d399'; h += '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">' + esc(l.code) + '</span><span style="font-size:.75rem;color:' + c + '">' + esc(l.type) + ' ' + (l.type === 'Adjust' ? (l.qty > 0 ? '+' : '') : '') + esc(l.qty) + '</span></div><div class="op-item-desc">' + esc(l.name) + '</div><div class="ghq-note" style="margin:2px 0">' + esc(fmtDate(l.date, l.date)) + ' ' + esc(l.time) + ' · Balance ' + esc(l.bal) + (l['for'] ? ' · ' + esc(l['for']) : '') + (l.ref ? ' · ' + esc(l.ref) : '') + ' · ' + esc(l.person || l.by) + '</div></div>'; });
       el.innerHTML = h; return;
     }
     h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' + ['All', 'Low'].concat(SP_CATS).map(function (c) { return '<button class="ghq-btn' + (spCat === c ? '' : ' ghost') + '" style="padding:4px 10px" onclick="GHQ.spSet(\'cat\',\'' + c + '\')">' + c + '</button>'; }).join('') + '</div>' +
-      '<input id="sp-q" class="ghq-input" placeholder="Search item / code…" value="' + esc(spQ) + '" oninput="GHQ.spSet(\'q\',this.value)">';
+      '<input id="sp-q" class="ghq-input" placeholder="Search Item No / description…" value="' + esc(spQ) + '" oninput="GHQ.spSet(\'q\',this.value)">';
     var list = spItems.filter(function (x) { return (spCat === 'All' || (spCat === 'Low' ? spLow(x) : x.cat === spCat)) && (!spQ || (x.name + ' ' + x.code + ' ' + x.loc).toLowerCase().indexOf(spQ) >= 0); });
     if (!list.length) h += '<div class="ghq-note">' + (spBusy ? 'Loading…' : 'No items.') + '</div>';
     list.slice(0, 150).forEach(function (x) {
       var lo = spLow(x);
       h += '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">' + esc(x.code) + ' · ' + esc(x.cat) + '</span><span style="font-size:.9rem;font-weight:700;color:' + (lo ? '#f87171' : '#34d399') + '">' + esc(x.stock) + ' ' + esc(x.unit) + '</span></div>' +
-        '<div class="op-item-desc">' + esc(x.name) + '</div><div class="ghq-note" style="margin:2px 0">Min ' + esc(x.min) + (x.loc ? ' · ' + esc(x.loc) : '') + (lo ? ' · <span style="color:#f87171">LOW STOCK</span>' : '') + '</div>' +
+        '<div class="op-item-desc">' + esc(x.name) + '</div><div class="ghq-note" style="margin:2px 0">Min ' + esc(x.min) + (x.loc ? ' · SLoc ' + esc(x.loc) : '') + (lo ? ' · <span style="color:#f87171">LOW STOCK</span>' : '') + '</div>' +
         '<div class="op-item-foot"><span>' + (canHold() ? '<button class="btn-gold-outline" onclick="GHQ.spItemForm(' + x.r + ')">Edit</button> ' : '') + '</span><span><button class="btn-gold-outline" onclick="GHQ.spTxnForm(' + x.r + ',\'Receive\')">Receive</button> <button class="btn-gold-solid" onclick="GHQ.spTxnForm(' + x.r + ',\'Issue\')">Issue</button></span></div></div>';
     });
     el.innerHTML = h;
@@ -644,20 +656,29 @@
   function spItemForm(r) {
     if (!canHold()) { toast('Only Supervisor / Engineer / Admin'); return; }
     var x = r ? spFind(r) : null, v = function (k, d) { return x ? x[k] : (d || ''); };
-    function f(i, l, val, t) { return '<label class="ghq-lbl">' + l + '</label><input id="sp-' + i + '" class="ghq-input"' + (t ? ' type="' + t + '"' : '') + ' value="' + esc(val) + '">'; }
-    modal('<h3 class="ghq-h3">' + (x ? 'Edit ' + esc(x.code) : 'New item') + '</h3><input type="hidden" id="sp-r" value="' + (x ? x.r : '') + '"><input type="hidden" id="sp-code" value="' + (x ? esc(x.code) : '') + '">' + f('name', 'Item name *', v('name')) +
+    function f(i, l, val, t, ex) { return '<label class="ghq-lbl">' + l + '</label><input id="sp-' + i + '" class="ghq-input"' + (t ? ' type="' + t + '"' : '') + ' value="' + esc(val) + '"' + (ex || '') + '>'; }
+    modal('<h3 class="ghq-h3">' + (x ? 'Edit ' + esc(x.code) : 'New entry') + '</h3>' + (x ? '' : '<div class="ghq-note">If the Item No already exists, the quantity is added to that first entry (no duplicate). Leave Item No empty to generate one.</div>') +
+      '<input type="hidden" id="sp-r" value="' + (x ? x.r : '') + '"><input type="hidden" id="sp-code" value="' + (x ? esc(x.code) : '') + '">' +
+      (x ? '<label class="ghq-lbl">Item No</label><input class="ghq-input" value="' + esc(x.code) + '" readonly>' : f('itemno', 'Item No', '', '', ' oninput="GHQ.spCodeHint()" autocomplete="off"') + '<div id="sp-hint" class="ghq-note" style="display:none"></div>') +
+      f('name', 'Material Description *', v('name')) +
       '<label class="ghq-lbl">Category</label><select id="sp-cat" class="cal-select" style="width:100%">' + SP_CATS.map(function (c) { return '<option' + (c === v('cat', 'Electrical') ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>' +
-      '<div class="ghq-grid2"><div>' + f('unit', 'Unit', v('unit', 'nos')) + '</div><div>' + f('min', 'Min stock', v('min', 0), 'number') + '</div></div>' + (x ? '' : f('open', 'Opening stock', 0, 'number')) + f('loc', 'Location / Store', v('loc')) + f('rem', 'Remarks', v('rem')) +
+      f('loc', 'SLoc (Store Location)', v('loc')) +
+      '<div class="ghq-grid2"><div>' + f('unit', 'BUn (Unit)', v('unit', 'EA')) + '</div><div>' + f('min', 'Min stock', v('min', 0), 'number') + '</div></div>' + (x ? '' : f('open', 'Physical Qty', '', 'number', ' inputmode="decimal"')) + f('rem', 'Remarks', v('rem')) +
       (x ? '<div class="ghq-note">Change stock with Receive / Issue (or Adjust below).</div>' : '') +
       '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" id="sp-save" onclick="GHQ.spItemSave()">Save</button></div>' + (x ? '<button class="ghq-btn ghost" style="width:100%;margin-top:6px" onclick="GHQ.spTxnForm(' + x.r + ',\'Adjust\')">Adjust stock (count correction)</button>' : ''));
   }
+  function spByCode(c) { c = String(c || '').trim().toLowerCase(); return c ? spItems.filter(function (x) { return String(x.code).toLowerCase() === c; })[0] : null; }
+  function spCodeHint() {
+    var h = $('sp-hint'), x = spByCode(($('sp-itemno') || {}).value); if (!h) return;
+    h.style.display = x ? '' : 'none'; if (x) h.innerHTML = '⚠ Already in stock: <b>' + esc(x.name) + '</b> · ' + esc(x.stock) + ' ' + esc(x.unit) + '. The Physical Qty you enter will be <b>added</b> to it.';
+  }
   function spItemSave() {
     var g = function (k) { return (($('sp-' + k) || {}).value || '').trim(); };
-    if (!g('name')) { toast('Enter the item name'); return; }
+    if (!g('name') && !spByCode(g('itemno'))) { toast('Enter the material description'); return; }
     if (!navigator.onLine) { toast('Internet required'); return; }
     var b = $('sp-save'); if (b) b.disabled = true;
-    api('spares_item', { r: Number(g('r') || 0), code: g('code'), e: { name: g('name'), cat: g('cat'), unit: g('unit'), min: g('min'), open: g('open'), loc: g('loc'), rem: g('rem') } }).then(function (r) {
-      if (!r.ok) throw new Error(r.error || 'error'); closeModal(); toast('✔ Saved'); return spPull().then(function () { renderSp(); });
+    api('spares_item', { r: Number(g('r') || 0), code: g('code'), e: { code: g('itemno'), name: g('name'), cat: g('cat'), unit: g('unit'), min: g('min'), open: g('open'), loc: g('loc'), rem: g('rem') } }).then(function (r) {
+      if (!r.ok) throw new Error(r.error || 'error'); closeModal(); toast(r.added ? '✔ Item No ' + r.code + ' exists · quantity added · stock now ' + r.bal + ' ' + r.unit : '✔ Saved' + (r.code ? ' · ' + r.code : '')); return spPull().then(function () { renderSp(); });
     }).catch(function (er) { if (b) b.disabled = false; toast('Error: ' + (er && er.message || er)); });
   }
   function spTxnForm(r, type) {
@@ -667,23 +688,42 @@
       f('qty', type === 'Adjust' ? 'New stock (counted) *' : 'Quantity *', '', 'number') + (type === 'Issue' ? f('for', 'Used for / Equipment', '', '', 'e.g. AHU-04 belt change') + f('ref', 'Ref (PTW / LOTO / Ticket)', '', '', 'e.g. JWC-GHQ-PTW26_001') + f('person', 'Issued to', session && session.name) : type === 'Receive' ? f('for', 'Supplier / Remarks') + f('ref', 'Ref (PO / Challan)') : f('for', 'Reason')) +
       '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" id="sp-save" onclick="GHQ.spTxnSave()">Save</button></div>');
   }
+  function spIssueForm() {                              // Issue material by Item No: shows the stock first, then reduces it
+    function f(i, l, val, t, ph, ex) { return '<label class="ghq-lbl">' + l + '</label><input id="sp-' + i + '" class="ghq-input"' + (t ? ' type="' + t + '"' : '') + ' value="' + esc(val || '') + '" placeholder="' + esc(ph || '') + '"' + (ex || '') + '>'; }
+    modal('<h3 class="ghq-h3">Issue material from store</h3><div class="ghq-note">Enter the Item No. The stock available is shown, and it is reduced when you save.</div>' +
+      '<input type="hidden" id="sp-r"><input type="hidden" id="sp-code"><input type="hidden" id="sp-type" value="Issue">' +
+      f('itemno', 'Item No *', '', '', 'e.g. 2002526133', ' oninput="GHQ.spIssueLookup()" list="sp-dl" autocomplete="off"') + '<datalist id="sp-dl">' + spItems.slice(0, 400).map(function (x) { return '<option value="' + esc(x.code) + '">' + esc(x.name) + '</option>'; }).join('') + '</datalist>' +
+      '<div id="sp-found" class="ghq-note">—</div>' + f('qty', 'Quantity *', '', 'number', '', ' inputmode="decimal"') + f('for', 'Used for / Equipment', '', '', 'e.g. AHU-04 belt change') + f('ref', 'Ref (PTW / LOTO / Ticket)', '', '', 'e.g. JWC-GHQ-PTW26_001') + f('person', 'Issued to', session && session.name) +
+      '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" id="sp-save" onclick="GHQ.spTxnSave()">Save</button></div>');
+  }
+  function spIssueLookup() {
+    var x = spByCode(($('sp-itemno') || {}).value), el = $('sp-found'); if (!el) return;
+    $('sp-r').value = x ? x.r : ''; $('sp-code').value = x ? x.code : '';
+    el.innerHTML = x ? '<b>' + esc(x.name) + '</b> · in stock <b style="color:' + (spLow(x) ? '#f87171' : '#34d399') + '">' + esc(x.stock) + ' ' + esc(x.unit) + '</b>' + (x.loc ? ' · SLoc ' + esc(x.loc) : '') : ((($('sp-itemno') || {}).value || '').trim() ? 'Item No not found' : '—');
+  }
   function spTxnSave() {
     var g = function (k) { return (($('sp-' + k) || {}).value || '').trim(); }, q = Number(g('qty'));
+    if ($('sp-itemno') && !g('code')) { toast('Item No not found. Check the number.'); return; }
     if (g('qty') === '' || isNaN(q)) { toast('Enter the quantity'); return; }
     if (!navigator.onLine) { toast('Internet required'); return; }
     var b = $('sp-save'); if (b) b.disabled = true;
     api('spares_txn', { r: Number(g('r')), code: g('code'), type: g('type'), qty: q, 'for': g('for'), ref: g('ref'), person: g('person') }).then(function (r) {
-      if (!r.ok) throw new Error(r.error || 'error'); closeModal(); toast('✔ Saved · balance ' + r.bal); return spPull().then(function () { renderSp(); });
+      if (!r.ok) throw new Error(r.error || 'error'); closeModal(); toast('✔ Saved · balance ' + r.bal); return spPull().then(function () { return spTab === 'log' ? spMonthPull() : 0; }).then(function () { renderSp(); });
     }).catch(function (er) { if (b) b.disabled = false; toast('Error: ' + (er && er.message || er)); });
   }
   function spExcel() {
     if (!canDownload()) { toast('Excel download is for Admin / Engineer / RIL / PM / APM'); return; }
-    var H = function (t) { return { v: t, s: 1 }; }, a = [['Item Code', 'Item Name', 'Category', 'Unit', 'Opening Stock', 'Current Stock', 'Min Stock', 'Status', 'Location / Store', 'Remarks'].map(H)], b = [['Date', 'Time', 'Item Code', 'Item Name', 'Category', 'Type', 'Qty', 'Balance', 'Used for / Equipment', 'Ref', 'Person', 'Entered by'].map(H)];
-    spItems.forEach(function (x) { a.push([x.code, x.name, x.cat, x.unit, x.open, x.stock, x.min, spLow(x) ? 'LOW' : 'OK', x.loc, x.rem]); });
-    spLog.forEach(function (l) { b.push([fmtDate(l.date, l.date), l.time, l.code, l.name, l.cat, l.type, l.qty, l.bal, l['for'], l.ref, l.person, l.by]); });
-    var lt = [['Item Code', 'Item Name', 'Category', 'Unit', 'In stock', 'Min', 'Status'].map(H)];
-    spItems.filter(function (x) { return x.cat === 'LOTO' || x.cat === 'Tag'; }).forEach(function (x) { lt.push([x.code, x.name, x.cat, x.unit, x.stock, x.min, spLow(x) ? 'LOW' : 'OK']); });
-    saveBytes('Spares_Consumables_' + stamp() + '.xlsx', XLSX_MIME, XlsxLite.build([{ name: 'Stock', cols: [10, 36, 12, 8, 10, 10, 10, 8, 18, 24], rows: a, freeze: true }, { name: 'LOTO & Tag', cols: [10, 36, 10, 8, 10, 8, 8], rows: lt, freeze: true }, { name: 'Movements', cols: [12, 8, 10, 34, 10, 9, 8, 9, 28, 22, 16, 14], rows: b, freeze: true }]));
+    spMonthPull().then(function () {
+      var H = function (t) { return { v: t, s: 1 }; }, no = 0, a = [['No.', 'SLoc', 'Item No', 'Category', 'Material Description', 'BUn', 'Physical Qty', 'Min Stock', 'Status', 'Opening Stock', 'Remarks'].map(H)];
+      spItems.forEach(function (x) { a.push([++no, x.loc, x.code, x.cat, x.name, x.unit, x.stock, x.min, spLow(x) ? 'LOW' : 'OK', x.open, x.rem]); });
+      var mo = [['Item No', 'Material Description', 'Category', 'BUn', 'Opening', 'Received', 'Issued', 'Adjust', 'Closing'].map(H)];
+      spMon.rows.forEach(function (r) { mo.push([r.code, r.name, r.cat, r.unit, r.open, r.recv, r.issue, r.adj, r.close]); });
+      var b = [['Date', 'Time', 'Item No', 'Material Description', 'Category', 'Type', 'Qty', 'Balance', 'Used for / Equipment', 'Ref', 'Person', 'Entered by'].map(H)];
+      spMon.log.slice().reverse().forEach(function (l) { b.push([fmtDate(l.date, l.date), l.time, l.code, l.name, l.cat, l.type, l.qty, l.bal, l['for'], l.ref, l.person, l.by]); });
+      var lt = [['Item No', 'Material Description', 'Category', 'BUn', 'In stock', 'Min', 'Status'].map(H)];
+      spItems.filter(function (x) { return x.cat === 'LOTO' || x.cat === 'Tag'; }).forEach(function (x) { lt.push([x.code, x.name, x.cat, x.unit, x.stock, x.min, spLow(x) ? 'LOW' : 'OK']); });
+      saveBytes('Spares_Consumables_' + spMonth + '_' + stamp() + '.xlsx', XLSX_MIME, XlsxLite.build([{ name: 'Stock', cols: [6, 12, 14, 12, 44, 8, 12, 10, 8, 12, 24], rows: a, freeze: true }, { name: 'Month ' + spMonth, cols: [14, 44, 12, 8, 10, 10, 10, 10, 10], rows: mo, freeze: true }, { name: 'Movements ' + spMonth, cols: [12, 8, 14, 40, 10, 9, 8, 9, 28, 22, 16, 14], rows: b, freeze: true }, { name: 'LOTO & Tag', cols: [14, 40, 10, 8, 10, 8, 8], rows: lt, freeze: true }]));
+    });
   }
 
   /* ===== MIS & Consumption Reports ===== */
@@ -3189,7 +3229,7 @@
   window.GHQ = {
     saveReading: saveReading, login: login, logout: logout, syncNow: function () { lastErr = ''; sync().then(function () { toast(lastErr ? 'Sync error: ' + lastErr : feedersInfo.err ? 'Feeders list not loaded: ' + feedersInfo.err : '✔ Synced' + (feedersInfo.n ? ' · ' + feedersInfo.n + ' feeders' : '')); var b = $('bk-status'); if (b) renderBackup(); }); },
     monthlyReport: monthlyReport, addFeeders: addFeeders, checkServer: checkServer, renderEntries: renderEntries, saveUser: saveUser, editUser: editUser, removeUser: removeUser,
-    prNew: prNew, prForm: prForm, prSave: prSave, prFilter: prFilter, prKindF: prKindF, prSearch: prSearch, prExcel: prExcel, shChgSave: shChgSave, shChgDel: shChgDel, roMonth: roMonth, roPick: roPick, roTogglePdf: roTogglePdf, roTemplate: roTemplate, roUpload: roUpload, roUploadPdf: roUploadPdf, _parseRoster: parseRoster, _parseCsv: parseCsv, _clShow: clShow, _lastEvent: function () { return events[events.length - 1] || queue[queue.length - 1] || null; }, clSet: clSet, clAllOk: clAllOk, clSubmit: clSubmit, clView: clView, _ppmTest: function (rows, evs, items) { ppmRows = rows; ppmLog = {}; ppmLogId = {}; evs.forEach(apply); clItems = items; var out = {}; rows.forEach(function (e) { var ev = ppmEval(e); out[e.name] = { dates: ev.dates, wait: ev.wait, last: lastDone(e), next: ymdOf(nextDue(e)) }; }); return out; }, _astTest: function (items) { assets = { cats: ['Electrical', 'HVAC', 'Plumbing', 'Other'], items: items, canEdit: true }; renderAssets(); }, astScan: astScan, astImport: astImport, astFind: astFind, astForm: astForm, astSave: astSave, astShow: astShow, astOpen: astOpen, astSearch: astSearch, astLabel: astLabel, astLabels: astLabels, _repTest: function (t, st, en, cells, edit) { repExtra = {}; repCtx = { no: 'TEST', type: t, start: st, end: en, status: 'Pending Engineer', can: true, edit: !!edit, cells: cells }; rform(); }, repGen: repGen, repOpen: repOpen, repClose: repClose, repSave: repSave, repAct: repAct, repAddRow: repAddRow, repDl: repDl, repRegen: repRegen, dgStart: dgStart, dgStartSubmit: dgStartSubmit, dgOpen: dgOpen, dgSet: dgSet, dgSubmit: dgSubmit, dgAct: dgAct, _dgCalc: dgCalc, clAct: clAct, clEdit: clEdit, notifSetup: notifSetup, amcCat: amcCat, ctNew: ctNew, ctForm: ctForm, ctSave: ctSave, ctFilter: ctFilter, ctRender: ctRenderMaster, ctExcel: ctExcel, _ctSet: function (d) { ctData = d; renderAMCDashboard(); renderAMCMaster(); }, spSet: spSet, spItemForm: spItemForm, spItemSave: spItemSave, spTxnForm: spTxnForm, spTxnSave: spTxnSave, spExcel: spExcel, misSet: misSet, misExcel: misExcel, _spSet: function (a, b) { spItems = a; spLog = b || []; renderSp(); }, _misMonth: function (m) { misMonth = m; renderMis(); }, bdGo: bdGo, bdForm: bdForm, bdSave: bdSave, bdExcel: bdExcel, bdFilter: bdFilter, bdSearch: bdSearch, _bdSet: function (a) { bdCache = a; renderBd(); paintBdDash(); }, ptwGo: ptwGo, ptwSwitch: ptwSwitch, ptwSearch: ptwSearch, ptwForm: ptwForm, ptwSave: ptwSave, ptwClose: ptwClose, ptwReopen: ptwReopen, ptwSet: ptwSet, lotoForm: lotoForm, lotoSave: lotoSave, ptwExcel: ptwExcel, _ptwSet: function (a, b) { ptwCache = a; lotoCache = b; renderPtw(); }, amcPick: amcPick, amcUpload: amcUpload, amcAddForm: amcAddForm, amcAddSave: amcAddSave, amcExcel: amcExcel, _amcSet: function (l) { amcPpmCache = l; amcApply(); }, dlOpen: dlOpen, dlDraft: dlDraft, dlSubmit: dlSubmit, _dlSet: function (t) { dailyTpl = t; renderDlog(); }, mwForm: mwForm, mwSave: mwSave, mwDone: mwDone, mwDoneSave: mwDoneSave, mwExcel: mwExcel, mwExcelAll: mwExcelAll, _ops: renderOps, _ghqCards: renderGhqCards, ppmPdf: ppmPdf, ppmAdd: ppmAdd, ppmAddSubmit: ppmAddSubmit, ppmOpen: ppmOpen, ppmDone: ppmDone, closeModal: closeModal, backupNow: backupNow, downloadJSON: downloadJSON, downloadReadings: downloadReadings, restore: restore,
+    spSetMonth: spSetMonth, spIssueForm: spIssueForm, spIssueLookup: spIssueLookup, spCodeHint: spCodeHint, prNew: prNew, prForm: prForm, prSave: prSave, prFilter: prFilter, prKindF: prKindF, prSearch: prSearch, prExcel: prExcel, shChgSave: shChgSave, shChgDel: shChgDel, roMonth: roMonth, roPick: roPick, roTogglePdf: roTogglePdf, roTemplate: roTemplate, roUpload: roUpload, roUploadPdf: roUploadPdf, _parseRoster: parseRoster, _parseCsv: parseCsv, _clShow: clShow, _lastEvent: function () { return events[events.length - 1] || queue[queue.length - 1] || null; }, clSet: clSet, clAllOk: clAllOk, clSubmit: clSubmit, clView: clView, _ppmTest: function (rows, evs, items) { ppmRows = rows; ppmLog = {}; ppmLogId = {}; evs.forEach(apply); clItems = items; var out = {}; rows.forEach(function (e) { var ev = ppmEval(e); out[e.name] = { dates: ev.dates, wait: ev.wait, last: lastDone(e), next: ymdOf(nextDue(e)) }; }); return out; }, _astTest: function (items) { assets = { cats: ['Electrical', 'HVAC', 'Plumbing', 'Other'], items: items, canEdit: true }; renderAssets(); }, astScan: astScan, astImport: astImport, astFind: astFind, astForm: astForm, astSave: astSave, astShow: astShow, astOpen: astOpen, astSearch: astSearch, astLabel: astLabel, astLabels: astLabels, _repTest: function (t, st, en, cells, edit) { repExtra = {}; repCtx = { no: 'TEST', type: t, start: st, end: en, status: 'Pending Engineer', can: true, edit: !!edit, cells: cells }; rform(); }, repGen: repGen, repOpen: repOpen, repClose: repClose, repSave: repSave, repAct: repAct, repAddRow: repAddRow, repDl: repDl, repRegen: repRegen, dgStart: dgStart, dgStartSubmit: dgStartSubmit, dgOpen: dgOpen, dgSet: dgSet, dgSubmit: dgSubmit, dgAct: dgAct, _dgCalc: dgCalc, clAct: clAct, clEdit: clEdit, notifSetup: notifSetup, amcCat: amcCat, ctNew: ctNew, ctForm: ctForm, ctSave: ctSave, ctFilter: ctFilter, ctRender: ctRenderMaster, ctExcel: ctExcel, _ctSet: function (d) { ctData = d; renderAMCDashboard(); renderAMCMaster(); }, spSet: spSet, spItemForm: spItemForm, spItemSave: spItemSave, spTxnForm: spTxnForm, spTxnSave: spTxnSave, spExcel: spExcel, misSet: misSet, misExcel: misExcel, _spSet: function (a, b) { spItems = a; spLog = b || []; renderSp(); }, _misMonth: function (m) { misMonth = m; renderMis(); }, bdGo: bdGo, bdForm: bdForm, bdSave: bdSave, bdExcel: bdExcel, bdFilter: bdFilter, bdSearch: bdSearch, _bdSet: function (a) { bdCache = a; renderBd(); paintBdDash(); }, ptwGo: ptwGo, ptwSwitch: ptwSwitch, ptwSearch: ptwSearch, ptwForm: ptwForm, ptwSave: ptwSave, ptwClose: ptwClose, ptwReopen: ptwReopen, ptwSet: ptwSet, lotoForm: lotoForm, lotoSave: lotoSave, ptwExcel: ptwExcel, _ptwSet: function (a, b) { ptwCache = a; lotoCache = b; renderPtw(); }, amcPick: amcPick, amcUpload: amcUpload, amcAddForm: amcAddForm, amcAddSave: amcAddSave, amcExcel: amcExcel, _amcSet: function (l) { amcPpmCache = l; amcApply(); }, dlOpen: dlOpen, dlDraft: dlDraft, dlSubmit: dlSubmit, _dlSet: function (t) { dailyTpl = t; renderDlog(); }, mwForm: mwForm, mwSave: mwSave, mwDone: mwDone, mwDoneSave: mwDoneSave, mwExcel: mwExcel, mwExcelAll: mwExcelAll, _ops: renderOps, _ghqCards: renderGhqCards, ppmPdf: ppmPdf, ppmAdd: ppmAdd, ppmAddSubmit: ppmAddSubmit, ppmOpen: ppmOpen, ppmDone: ppmDone, closeModal: closeModal, backupNow: backupNow, downloadJSON: downloadJSON, downloadReadings: downloadReadings, restore: restore,
     _buildSheets: buildPanelSheets, _monthTasks: monthTasks, _state: function () { return { session: session, queue: queue.length, events: events.length }; }
   };
 
