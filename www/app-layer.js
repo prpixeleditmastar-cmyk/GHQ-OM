@@ -6,7 +6,7 @@
   var API = (CFG.API_URL && !/PASTE/.test(CFG.API_URL)) ? CFG.API_URL : '';
   var LOCAL = !API;
   var BUILD = window.__GHQ_CACHED || window.GHQ_BUILD || 'dev';
-  var VERSION = 'v8.19 · build ' + BUILD;
+  var VERSION = 'v8.20 · build ' + BUILD;
   var NOT_CONFIGURED = LOCAL && !CFG.LOCAL_TEST;       // release app without a server URL must NOT silently run offline
 
   /* ---------- tiny helpers ---------- */
@@ -74,7 +74,7 @@
   if (feederRows && !feederRows.length) feederRows = null;
   var layoutSig = '';
   var ppmRows = LS.get('ghq_ppm', []), ppmStart = LS.get('ghq_ppm_start', ''), ppmDiag = LS.get('ghq_ppm_diag', null), ppmLog = {}, ppmLogId = {}, clItems = LS.get('ghq_cl_items', []), clRej = {}, dgItems = LS.get('ghq_dg_items', []), dgCanStart = false;
-  var roster = {}, shChg = LS.get('ghq_shchg', []), unames = LS.get('ghq_unames', []), rosterPdf = {}, shiftsInfo = LS.get('ghq_shifts', []);
+  var roster = {}, rosterSrv = LS.get('ghq_rosterSrv', {}), shChg = LS.get('ghq_shchg', []), unames = LS.get('ghq_unames', []), rosterPdf = {}, shiftsInfo = LS.get('ghq_shifts', []);
   var syncing = false, lastErr = '', timer = null;
 
   /* ---------- baseline (original demo structures) ---------- */
@@ -1312,7 +1312,7 @@
       if (id === 'screen-dlog') { renderDlog(); pullDtpl(); pullChecklists().then(renderDlog); }
       if (id === 'screen-ppm') renderPPM();
       if (id === 'screen-electrical' || id === 'screen-hvac' || id === 'screen-plumbing') { try { renderOps(); } catch (e) {} }
-      if (id === 'screen-roster') renderRoster();
+      if (id === 'screen-roster') { roInit = false; renderRoster(); }
       if (id === 'screen-dg') { renderDG(); pullDg(); }
       if (id === 'screen-assets') { astCat = null; astQ = ''; renderAssets(); pullAssets(); }
       if (id === 'screen-reports') { renderRep(); pullRep(); }
@@ -3138,7 +3138,7 @@
   }
   function renderRoster() {
     if (!roInit) { var n = new Date(); roY = n.getFullYear(); roM = n.getMonth(); roDay = n.getDate(); roInit = true; }
-    var key = monthKey(), r = withShiftChanges(key, roster[key]), n = new Date(roY, roM + 1, 0).getDate(), first = new Date(roY, roM, 1).getDay();
+    var key = monthKey(), r = withShiftChanges(key, rosterSrv[key] ? { people: rosterSrv[key] } : roster[key]), n = new Date(roY, roM + 1, 0).getDate(), first = new Date(roY, roM, 1).getDay();
     if (roDay > n) roDay = n;
     $('ro-title').textContent = new Date(roY, roM, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
     $('ro-sub').textContent = r ? r.people.length + ' people' : 'No roster uploaded for this month';
@@ -3227,7 +3227,7 @@
       .then(function (rows) { return parseRoster(rows); })
       .then(function (res) {
         var key = monthKey();
-        return commit('roster.set', { month: key, people: res.people }).then(function () { toast('✔ Roster saved: ' + res.people.length + ' people'); renderRoster(); });
+        return commit('roster.set', { month: key, people: res.people }).then(function () { toast('✔ Roster saved for ' + new Date(roY, roM, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) + ': ' + res.people.length + ' people'); renderRoster(); });
       }).catch(function (e) { toast('Roster not saved: ' + (e && e.message || e)); });
   }
   function roUploadPdf() {
@@ -3241,9 +3241,11 @@
       .then(function () { toast('✔ PDF uploaded'); renderRoster(); })
       .catch(function (e) { toast(String(e && e.message) === 'Failed to fetch' ? 'Internet required' : 'PDF not saved: ' + (e && e.message || e)); });
   }
+  function mkOf(d) { var x = new Date(); x.setDate(1); x.setMonth(x.getMonth() + d); return x.getFullYear() + '-' + p2(x.getMonth() + 1); }
   function pullShifts() {
     return Promise.all([
       api('shifts_list').then(function (r) { if (r && r.ok && Array.isArray(r.shifts)) { shiftsInfo = r.shifts; LS.set('ghq_shifts', shiftsInfo); } }).catch(function () {}),
+      api('roster_get', { months: [mkOf(0), mkOf(1)] }).then(function (r) { if (r && r.ok && r.rosters) { Object.keys(r.rosters).forEach(function (k) { rosterSrv[k] = r.rosters[k]; }); LS.set('ghq_rosterSrv', rosterSrv); } }).catch(function () {}),
       api('shiftchg_list').then(function (r) { if (r && r.ok && Array.isArray(r.list)) { shChg = r.list; LS.set('ghq_shchg', shChg); } }).catch(function () {}),
       canHold() ? api('users_public').then(function (r) { if (r && r.ok && Array.isArray(r.users)) { unames = r.users; LS.set('ghq_unames', unames); } }).catch(function () {}) : null
     ]).then(function () { var sc = $('screen-roster'); if (sc && sc.classList.contains('active')) renderRoster(); });
