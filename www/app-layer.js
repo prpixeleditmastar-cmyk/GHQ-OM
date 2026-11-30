@@ -1375,7 +1375,11 @@
       if (!r.ok) { if (r.error === 'auth') { forceLogout('Your PIN was changed or your user was removed. Please login again.'); } throw new Error(r.error || 'push failed'); }
       var acc = {}; (r.accepted || []).forEach(function (id) { acc[id] = 1; });
       var rejected = batch.filter(function (e) { return !acc[e.id]; });
+      var rr = (r.refused || []).filter(function (x) { return /^roster/.test(x.type); });
+      if (rr.length) { alert('Roster was NOT saved on the server (your role: ' + (r.role || session.role) + '). Only Admin / RIL can upload the roster. If you are RIL or Admin, the Apps Script Code.gs is old - deploy the latest Code.gs as a New version, then upload the roster again.'); }
       if (rejected.length) toast(rejected.length + ' entries not allowed for your role (AMC: Admin/Supervisor · Ticket hold: Admin/Supervisor/Engineer)');
+      batch.forEach(function (e) { if ((r.accepted || []).indexOf(e.id) >= 0 && !seen[e.id]) { events.push(e); seen[e.id] = 1; } });   // keep accepted entries visible even if the next pull step fails
+      LS.set('ghq_events', events);
       var done = batch.map(function (e) { return e.id; });
       queue = queue.filter(function (e) { return done.indexOf(e.id) < 0; });
       return Promise.all(done.map(qDel)).then(function () { return mine().length ? pushAll() : null; });
@@ -1420,6 +1424,7 @@
   function pullAll() {
     return api('pull', { since: lastSeq }).then(function (r) {
       if (!r.ok) { if (r.error === 'auth') forceLogout('Please login again.'); throw new Error(r.error || 'pull failed'); }
+      if (typeof r.last === 'number' && r.last < lastSeq) { events = []; seen = {}; lastSeq = 0; LS.set('ghq_events', events); LS.set('ghq_seq', 0); return pullAll(); }   // server log is shorter than this phone's copy (rows were deleted) - start again from the beginning
       (r.events || []).forEach(function (e) {
         if (!seen[e.id]) { events.push(e); seen[e.id] = 1; }
         if (e.seq > lastSeq) lastSeq = e.seq;
@@ -1987,6 +1992,7 @@
     document.querySelectorAll('.btn-excel-gen[onclick*="exportTicketsToExcel"]').forEach(function (b) { b.style.display = canDownload() ? '' : 'none'; });
     rebuild(); updatePill(); injectPpmAdd();
     var NP = natNotify(); if (NP) { try { NP.ask().catch(function () {}); } catch (e) {} notifyCfg(null); }
+    navStack = ['screen-dashboard'];
     openModule('screen-dashboard');
     sync(); recheckShift();
     if (timer) clearInterval(timer);
@@ -2140,36 +2146,40 @@
 
 
   /* ===== Phone Back button / gesture: goes back to the previous screen (like any mobile app); a dialog or the side menu closes first; on the Dashboard it leaves the app ===== */
-  var navDepth = 0, navPop = false, navCur = 'screen-dashboard', navOn = false;
+  var navStack = ['screen-dashboard'], navPop = false, navOn = false, skipPop = 0;
+  function backClose() {                                                    // dialog / side menu closes first
+    var sb = $('sidebar');
+    if ($('ghq-ov')) { closeModal(); return true; }
+    if (sb && sb.classList.contains('open')) { sb.classList.remove('open'); var ov = $('overlay'); if (ov) ov.style.display = 'none'; return true; }
+    return false;
+  }
+  function goBack(viaHistory) {                                             // returns true if the app handled Back (false = nothing to go back to -> phone minimizes)
+    if (!session) return false;
+    if (backClose()) return true;
+    if (navStack.length < 2) return false;
+    navStack.pop(); var id = navStack[navStack.length - 1];
+    navPop = true; try { window.openModule(id); } finally { navPop = false; }
+    return true;
+  }
   function installBackNav() {
     if (navOn) return; navOn = true;
-    try { history.replaceState({ s: 'screen-dashboard', d: 0 }, ''); } catch (e) { return; }
+    try { history.replaceState({ ghq: 1 }, ''); history.pushState({ ghq: 2 }, ''); } catch (e) {}   // one spare entry so the browser's own Back button stays inside the app
     var inner = window.openModule;
     window.openModule = function (id, tab) {
-      if (!navPop) {
-        if (id === 'screen-dashboard' && navDepth > 0) {                     // in-app "Dashboard" button: step back to the base entry instead of stacking another one
-          var dep = navDepth; try { history.go(-dep); } catch (e) {}
-          setTimeout(function () { if (navCur !== 'screen-dashboard') { navDepth = 0; navCur = 'screen-dashboard'; inner('screen-dashboard'); } }, 400);
-          return;
-        }
-        if (id !== navCur) { navDepth++; try { history.pushState({ s: id, d: navDepth }, ''); } catch (e) {} }
+      if (!navPop && session) {
+        if (id === 'screen-dashboard') navStack = ['screen-dashboard'];      // Dashboard button = back to base
+        else if (navStack[navStack.length - 1] !== id) navStack.push(id);
       }
-      navCur = id;
       return inner.apply(this, arguments);
     };
-    window.addEventListener('popstate', function (e) {
+    window.addEventListener('popstate', function () {                       // laptop / browser Back
+      if (skipPop > 0) { skipPop--; return; }
       if (!session) return;
-      var sb = $('sidebar');
-      if ($('ghq-ov') || (sb && sb.classList.contains('open'))) {          // Back closes the dialog / side menu first, the screen stays
-        if ($('ghq-ov')) closeModal(); else if (sb) { sb.classList.remove('open'); var ov = $('overlay'); if (ov) ov.style.display = 'none'; }
-        try { history.pushState({ s: navCur, d: navDepth }, ''); } catch (er) {}
-        return;
-      }
-      var st = e.state || { s: 'screen-dashboard', d: 0 };
-      navDepth = st.d || 0; navPop = true;
-      try { window.openModule(st.s || 'screen-dashboard'); } finally { navPop = false; }
+      var handled = goBack(true);
+      try { history.pushState({ ghq: 2 }, ''); } catch (e) {}                // keep the spare entry so the app is never left by accident
     });
   }
+  window.GHQ_back = function () { try { return goBack(false); } catch (e) { return false; } };
   function modal(html) {
     closeModal();
     var o = document.createElement('div'); o.id = 'ghq-ov'; o.className = 'ghq-ov';
