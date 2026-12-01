@@ -277,7 +277,7 @@
     ['stored', 'Stored / Residual Energy Present', ['Yes', 'No']], ['release', 'Stored Energy Release Method'], ['verify', 'Zero-Energy Verification Method'], ['authp', 'Authorized Person(s)'],
     ['affd', 'Affected Departments'], ['ppe', 'PPE Required'], ['proc', 'LOTO Procedure Doc No'], ['lrev', 'Last Review Date', 'date'], ['nrev', 'Next Review Due', 'date'],
     ['status', 'Status', ['Active', 'Under Review', 'Obsolete']], ['rem', 'Remarks']];
-  var PTW_COLS = [['date', 'PTW Date'], ['no', 'PTW No'], ['dept', 'Dept.'], ['job', 'Job Description'], ['type', 'Type of work'], ['acceptor', 'Acceptor name'], ['vendor', 'Vendor Name'], ['people', 'No. of personnel'], ['issuer', 'Issuer'], ['approver', 'Approver'], ['sup', 'Supervision'], ['status', 'PTW status'], ['till', 'Issued till']];
+  var PTW_COLS = [['date', 'PTW Date'], ['no', 'PTW No'], ['dept', 'Dept.'], ['job', 'Job Description'], ['type', 'Type of work'], ['acceptor', 'Acceptor name'], ['vendor', 'Vendor Name'], ['people', 'No. of personnel'], ['issuer', 'Issuer'], ['approver', 'Approver'], ['sup', 'Supervision'], ['status', 'PTW status'], ['till', 'Issued till'], ['start', 'Start time'], ['cat', 'Closed time'], ['dur', 'Total time']];
   function injectPtw() {
     if ($('screen-ptw')) return;
     var anchor = $('screen-dlog') || $('screen-readings'); if (!anchor) return;
@@ -289,9 +289,17 @@
   function ptwPull() {
     if (!navigator.onLine) return Promise.resolve();
     return Promise.all([api('ptw_list', {}), api('loto_list', {})]).then(function (a) {
-      if (a[0] && a[0].ok) { ptwCache = a[0].list || []; LS.set('ghq_ptw', ptwCache.slice(0, 300)); }
+      if (a[0] && a[0].ok) { ptwCache = (a[0].list || []).map(ptwTimes); LS.set('ghq_ptw', ptwCache.slice(0, 300)); }
       if (a[1] && a[1].ok) { lotoCache = a[1].list || []; LS.set('ghq_loto', lotoCache.slice(0, 300)); }
     }).catch(function () {});
+  }
+  function pT(s) { if (!s) return null; var d = new Date(String(s).replace(' ', 'T')); return isNaN(d) ? null : d; }
+  function durTxt(ms) { if (ms == null || ms < 0) return ''; var m = Math.round(ms / 60000), dd = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); m = m % 60; return (dd ? dd + 'd ' : '') + (h || dd ? h + 'h ' : '') + m + 'm'; }
+  function tShow(s) { var d = pT(s); return d ? d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) : ''; }
+  function ptwTimes(x) {                                       // start (or entry time) -> closed time = total time taken
+    var a = pT(x.start) || pT(x.at), b = pT(x.cat);
+    x.dur = (x.status !== 'Open' && a && b) ? durTxt(b - a) : '';
+    return x;
   }
   function ptwSearch(v) { ptwQ = String(v || '').toLowerCase(); renderPtw(true); }
   function ptwSwitch(t) { ptwTab = t; ptwQ = ''; renderPtw(); }
@@ -311,6 +319,7 @@
         h += '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">' + esc(x.no || '—') + '</span><span style="font-size:.75rem;color:' + c + '">' + esc(x.status || '') + '</span></div>' +
           '<div class="op-item-desc">' + esc(x.job) + '</div><div class="ghq-note" style="margin:2px 0">' + esc(fmtDate(x.date, x.date)) + ' · ' + esc(x.dept) + ' · ' + esc(x.type) + (x.vendor ? ' · ' + esc(x.vendor) : '') + '</div>' +
           '<div class="ghq-note" style="margin:2px 0">Acceptor: ' + esc(x.acceptor || '—') + ' · Issuer: ' + esc(x.issuer || '—') + ' · Approver: ' + esc(x.approver || '—') + (x.people ? ' · ' + esc(x.people) + ' persons' : '') + '</div>' +
+          '<div class="ghq-note" style="margin:2px 0">▶ Start: ' + esc(tShow(x.start || x.at) || '—') + (x.status === 'Open' ? ' · Running: ' + esc(durTxt(Date.now() - (pT(x.start || x.at) || new Date()))) : ' · ■ Closed: ' + esc(tShow(x.cat) || '—') + (x.dur ? ' · <b style="color:var(--gold-light)">Total: ' + esc(x.dur) + '</b>' : '')) + '</div>' +
           (x.rem ? '<div class="ghq-note">' + esc(x.rem) + '</div>' : '') +
           '<div class="op-item-foot"><span class="ghq-note" style="margin:0">' + (x.by ? 'By ' + esc(x.by) : '') + '</span><span>' +
           (x.status === 'Open' ? '<button class="btn-gold-solid" onclick="GHQ.ptwClose(' + x.r + ')">Close / Cancel</button>' : '<button class="btn-gold-solid" onclick="GHQ.ptwReopen(' + x.r + ')">Reopen</button>') + '</span></div></div>';
@@ -331,12 +340,12 @@
       '<label class="ghq-lbl">Job Description *</label><textarea id="ptw-job" class="ghq-input" rows="3"></textarea>' +
       '<label class="ghq-lbl">Type of work</label><select id="ptw-type" class="cal-select" style="width:100%">' + PTW_TYPES.map(function (x) { return '<option>' + x + '</option>'; }).join('') + '</select>' +
       f('acceptor', 'Acceptor name') + f('vendor', 'Vendor Name') + f('people', 'No. of personnel', '', 'number') + f('issuer', 'Issuer', session && session.name) + f('approver', 'Approver') + f('sup', 'Supervision') +
-      '<label class="ghq-lbl">PTW status</label><select id="ptw-status" class="cal-select" style="width:100%"><option>Open</option><option>Closed</option></select>' + f('till', 'Issued till', '', 'datetime-local') +
+      '<label class="ghq-lbl">PTW status</label><select id="ptw-status" class="cal-select" style="width:100%"><option>Open</option><option>Closed</option></select>' + f('start', 'Start time *', ymdOf(new Date()) + 'T' + p2(new Date().getHours()) + ':' + p2(new Date().getMinutes()), 'datetime-local') + f('till', 'Issued till', '', 'datetime-local') +
       '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" id="ptw-save" onclick="GHQ.ptwSave()">Save</button></div>');
   }
   function ptwSave() {
     var g = function (x) { return (($('ptw-' + x) || {}).value || '').trim(); }, e = {};
-    ['no', 'date', 'dept', 'job', 'type', 'acceptor', 'vendor', 'people', 'issuer', 'approver', 'sup', 'status', 'till'].forEach(function (k) { e[k] = g(k); });
+    ['no', 'date', 'dept', 'job', 'type', 'acceptor', 'vendor', 'people', 'issuer', 'approver', 'sup', 'status', 'till', 'start'].forEach(function (k) { e[k] = g(k); });
     if (!e.job) { toast('Enter the job description'); return; }
     if (!e.date) { toast('Enter the PTW date'); return; }
     if (!navigator.onLine) { toast('Internet required to save a PTW'); return; }
@@ -349,7 +358,7 @@
   function ptwFind(r) { return ptwCache.filter(function (x) { return x.r === r; })[0]; }
   function ptwClose(r) {
     var x = ptwFind(r); if (!x) return;
-    modal('<h3 class="ghq-h3">' + esc(x.no) + '</h3><div class="ghq-note">' + esc(x.job) + '</div><label class="ghq-lbl">Remarks</label><input id="ptw-rem" class="ghq-input">' +
+    modal('<h3 class="ghq-h3">' + esc(x.no) + '</h3><div class="ghq-note">' + esc(x.job) + '</div><div class="ghq-note">Start: ' + esc(tShow(x.start || x.at) || '—') + ' · Closing time will be saved as now (' + esc(tShow(new Date().toISOString())) + ')</div><label class="ghq-lbl">Remarks</label><input id="ptw-rem" class="ghq-input">' +
       '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn" onclick="GHQ.ptwSet(' + r + ',\'Closed\')">Close permit</button><button class="ghq-btn ghost" onclick="GHQ.ptwSet(' + r + ',\'Cancelled\')">Cancel permit</button></div><button class="ghq-btn ghost" style="margin-top:6px;width:100%" onclick="GHQ.closeModal()">Back</button>');
   }
   function ptwReopen(r) { ptwSet(r, 'Open'); }
@@ -1270,6 +1279,7 @@
     try { renderTickets(); } catch (e) {}
     try { renderAMCDashboard(); renderAMCMaster(); renderPPMSchedules(); } catch (e) {}
     try { calculateElecConsumption(); calculateWaterConsumption(); calculateBtuConsumption(); } catch (e) {}
+    try { paintReadProgress(); } catch (e) {}
     var es = $('screen-entries'); if (es && es.classList.contains('active')) renderEntries();
     var ps = $('screen-ppm'); if (ps && ps.classList.contains('active')) { try { renderPPM(); } catch (e) {} }
     var rps = $('screen-reports'); if (rps && rps.classList.contains('active') && !repCtx) { try { renderRep(); } catch (e) {} }
@@ -1533,6 +1543,21 @@
     water: { data: waterData, p: 'water-panel-select', f: 'water-feeder-select', i: 'water-current-reading', unit: 'kL', calc: 'calculateWaterConsumption', label: 'Water' },
     btu: { data: btuData, p: 'btu-panel-select', f: 'btu-feeder-select', i: 'btu-current-reading', unit: 'MWH', calc: 'calculateBtuConsumption', label: 'BTU' }
   };
+  /* Readings: how many feeders there are and how many are already entered today (per Electrical / Water / BTU) */
+  function paintReadProgress() {
+    var today = dayKey(Date.now());
+    ['elec', 'water', 'btu'].forEach(function (k) {
+      var panel = $('tab-read-' + k); if (!panel) return;
+      var box = $('rd-prog-' + k);
+      if (!box) { box = document.createElement('div'); box.id = 'rd-prog-' + k; panel.insertBefore(box, panel.firstChild); }
+      var data = READ[k].data, total = 0, done = 0, left = [];
+      Object.keys(data).forEach(function (pn) { (data[pn] || []).forEach(function (f) { total++; if (f.lastAt && dayKey(f.lastAt) === today) done++; else left.push(pn + ' › ' + f.name); }); });
+      var pct = total ? Math.round(done * 100 / total) : 0, col = done >= total && total ? '#34d399' : 'var(--gold-light)';
+      box.innerHTML = '<div class="sub-section-box" style="padding:10px 12px;margin-bottom:8px"><div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:.85rem"><span>' + READ[k].label + ' · Today</span><span style="color:' + col + '">Total ' + total + ' · Entry ' + done + ' · Left ' + (total - done) + '</span></div>' +
+        '<div style="height:6px;border-radius:4px;background:#1e2740;margin-top:6px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:' + col + '"></div></div>' +
+        (left.length ? '<details style="margin-top:6px"><summary style="font-size:.72rem;color:var(--text-muted);cursor:pointer">Show pending (' + left.length + ')</summary><div class="ghq-note" style="margin-top:4px">' + left.map(esc).join('<br>') + '</div></details>' : '<div class="ghq-note" style="margin-top:4px;color:#34d399">All readings entered ✔</div>') + '</div>';
+    });
+  }
   function saveReading(kind) {
     var c = READ[kind], panel = $(c.p).value, idx = parseInt($(c.f).value) || 0;
     var feeder = (c.data[panel] || [])[idx];
@@ -1555,6 +1580,37 @@
       toast('✔ ' + c.label + ' reading saved' + (navigator.onLine && !LOCAL ? '' : ' (will sync later)'));
     });
   }
+
+  /* New ticket form: departments (Life Safety, Other) + technician list = people on shift right now (from the duty roster) */
+  function shiftWin(code) {                                   // {a,b} minutes of the day, or whole day when the shift has no timing
+    var x = shiftsInfo.filter(function (q) { return q.code === code; })[0], m = x && /(\d{1,2})[:.](\d\d)\s*(?:-|–|to)\s*(\d{1,2})[:.](\d\d)/i.exec(x.timing || '');
+    return m ? { a: +m[1] * 60 + +m[2], b: +m[3] * 60 + +m[4], x: x } : { a: 0, b: 1440, x: x, all: true };
+  }
+  function rosterOf(d) { var k = ymdOf(d).slice(0, 7); return withShiftChanges(k, rosterSrv[k] ? { people: rosterSrv[k] } : roster[k]); }
+  function onShiftNow() {                                     // people whose shift is running now (null = no roster for this month)
+    var now = new Date(), cur = now.getHours() * 60 + now.getMinutes(), yd = new Date(now.getTime() - 864e5), out = [], rT = rosterOf(now), rY = rosterOf(yd);
+    if (!rT) return null;
+    rT.people.forEach(function (pp) {
+      var nm = String(pp.n).toLowerCase(), hit = null;
+      [[now, 0, rT], [yd, -1440, rY]].forEach(function (z) {
+        var q = z[2] && z[2].people.filter(function (y) { return String(y.n).toLowerCase() === nm; })[0], c = q ? String(q.c[z[0].getDate() - 1] || '').trim().toUpperCase() : '';
+        if (!c || OFF_CODES.indexOf(c) >= 0) return;
+        var w = shiftWin(c), a = w.a + z[1], b = w.b + z[1]; if (w.b <= w.a && !w.all) b += 1440;
+        if (cur >= a && cur < b) hit = { n: pp.n, c: c, t: w.x && w.x.timing };
+      });
+      if (hit) out.push(hit);
+    });
+    return out;
+  }
+  function fillTicketForm() {
+    var dep = $('new-t-dept'), tech = $('new-t-tech'); if (!dep || !tech) return;
+    dep.innerHTML = ['Electrical', 'HVAC', 'Plumbing', 'Life Safety', 'Other'].map(function (x) { return '<option value="' + x + '"' + (x === 'HVAC' ? ' selected' : '') + '>' + x + '</option>'; }).join('');
+    var list = onShiftNow(), opts;
+    if (list && list.length) opts = list.map(function (z) { return '<option value="' + esc(z.n) + '">' + esc(z.n) + ' (Shift ' + esc(z.c) + (z.t ? ' · ' + esc(z.t) : '') + ')</option>'; }).join('');
+    else opts = '<option value="' + esc(session ? session.name : '') + '">' + esc(session ? session.name : 'Me') + (list ? ' (nobody on shift in roster)' : ' (roster not uploaded)') + '</option>';
+    tech.innerHTML = opts;
+  }
+  (function () { var o = window.openNewTicketModal; if (typeof o !== 'function') return; window.openNewTicketModal = function () { var r = o.apply(this, arguments); try { fillTicketForm(); } catch (e) {} return r; }; })();
 
   window.submitNewTicket = function () {
     var title = $('new-t-title').value.trim(), loc = $('new-t-loc').value.trim(), desc = $('new-t-desc').value.trim();
@@ -3126,14 +3182,14 @@
     var name = $('sc-name').value, date = $('sc-date').value, code = $('sc-code').value;
     if (!name) { toast('Select the staff name'); return; }
     if (!date) { toast('Select the date'); return; }
-    api('shiftchg_add', { name: name, date: date, code: code }).then(function (r) {
+    api('shiftchg_add', { who: name, date: date, code: code }).then(function (r) {
       if (!r.ok) throw new Error(r.error === 'auth' ? 'Not allowed' : r.error);
       toast('✔ Shift changed: ' + name + ' · ' + fmtDate(date, date) + ' · ' + code); return pullShifts();
     }).catch(function (e) { toast(String(e && e.message) === 'Failed to fetch' ? 'Internet required' : 'Error: ' + (e && e.message || e)); });
   }
   function shChgDel(date, name) {
     if (!confirm('Remove this shift change? The roster shift applies again.')) return;
-    api('shiftchg_del', { date: date, name: name }).then(function (r) { if (!r.ok) throw new Error(r.error); return pullShifts(); })
+    api('shiftchg_del', { date: date, who: name }).then(function (r) { if (!r.ok) throw new Error(r.error); return pullShifts(); })
       .catch(function (e) { toast('Error: ' + (e && e.message || e)); });
   }
   function renderRoster() {
