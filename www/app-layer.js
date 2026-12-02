@@ -190,51 +190,78 @@
     Object.keys(data).forEach(function (p) {
       (data[p] || []).forEach(function (f) {
         var a = nz(f.name); if (a.indexOf(fn) < 0) return;
-        var score = nz(p).indexOf(pn) >= 0 ? 2 : 1;
+        var score = nz(p).indexOf(pn) >= 0 ? 2 : 1; f._p = p;
         if (!best || score > best.s) best = { s: score, f: f };
       });
     });
     return best && best.f;
   }
+  function readIndex() {                               // reading history per meter: kind|panel|feeder -> [{t, day, v, cons, reset}] (oldest first)
+    var idx = {};
+    allEvents().forEach(function (e) {
+      if (e.type !== 'reading' || !e.d) return;
+      var d = e.d, k = d.kind + '|' + d.panel + '|' + d.feeder;
+      (idx[k] = idx[k] || []).push({ t: new Date(e.ts).getTime(), day: dayKey(e.ts), v: Number(d.value), cons: Number(d.consumption) || 0, reset: /reset/i.test(d.note || '') });
+    });
+    Object.keys(idx).forEach(function (k) { idx[k].sort(function (x, y) { return x.t - y.t; }); });
+    return idx;
+  }
+  function meterDay(list, D) {                         // consumption of calendar day D (00:00-24:00): last reading of D minus last reading before D
+    var onD = list.filter(function (r) { return r.day === D; }); if (!onD.length) return null;
+    var before = list.filter(function (r) { return r.day < D; }), last = onD[onD.length - 1];
+    if (before.length && !onD.some(function (r) { return r.reset; })) { var c = last.v - before[before.length - 1].v; if (c >= 0) return c; }
+    return onD.reduce(function (t, r) { return t + r.cons; }, 0);
+  }
   function paintCards(hdrRe, notRe, cards) {
     var hdr = Array.prototype.filter.call(document.querySelectorAll('.sub-section-header'), function (h) { return hdrRe.test(h.textContent) && !(notRe && notRe.test(h.textContent)); })[0];
     if (!hdr) return;
     var vals = hdr.parentNode.querySelectorAll('.metric-card'); if (vals.length < 4) return;
+    var idx = readIndex(), today = dayKey(Date.now());
     cards.forEach(function (c, i) {
-      var card = vals[i], v = card.querySelector('.metric-val'), sub = card.querySelector('.metric-sub'), sum = 0, got = 0, oldest = '', want = 0;
-      c.m().forEach(function (f) {
-        want++;
-        if (f && f.lastAt && !f._first) { sum += Number(f.yesterday) || 0; got++; var dt = String(f.lastAt).slice(0, 10); if (!oldest || dt < oldest) oldest = dt; }
-      });
+      var card = vals[i], v = card.querySelector('.metric-val'), sub = card.querySelector('.metric-sub'), ms = c.m(), want = 0, found = 0, lists = [];
+      ms.forEach(function (f) { want++; if (!f) return; found++; lists.push(idx[c.k + '|' + f._p + '|' + f.name] || []); });
+      var days = []; lists.forEach(function (l) { l.forEach(function (r) { if (days.indexOf(r.day) < 0) days.push(r.day); }); });
+      var D = days.indexOf(today) >= 0 ? today : days.sort().pop(), sum = 0, got = 0;
+      if (D) lists.forEach(function (l) { var x = meterDay(l, D); if (x != null) { sum += x; got++; } });
       v.textContent = got ? (c.u === 'kWh' ? Math.round(sum).toLocaleString() : (Math.round(sum * 10) / 10).toLocaleString(undefined, { minimumFractionDigits: 1 })) : '—';
-      sub.textContent = c.u + (got ? ' · ' + fmtDate(oldest, oldest) : ' · no reading yet') + (got && got < want ? ' (' + got + '/' + want + ' meters)' : '');
+      sub.textContent = c.u + (got ? ' · ' + fmtDate(D, D) + (D !== today ? '' : ' (today)') : found ? ' · no reading yet' : ' · meter not found in Feeders') + (got && got < want ? ' (' + got + '/' + want + ' meters)' : '');
     });
   }
   function pick(dataFn, specs) {                       // GHQ: one named meter per spec [panelPart, feederPart]
-    return function () { return specs.map(function (m) { return findMeter(dataFn(), m[0], m[1]); }); };
+    return function () {
+      return specs.map(function (m) {
+        var f = findMeter(dataFn(), m[0], m[1]);
+        if (!f && /^(dws|fws)/.test(m[1])) {                  // looser match when the feeder is named slightly differently in the Feeders sheet
+          var data = dataFn(), kind = m[1].slice(0, 3), best = null;
+          Object.keys(data).forEach(function (p) { (data[p] || []).forEach(function (x) { var a = nz(x.name); if (a.indexOf(kind) >= 0 && a.indexOf('ghq') >= 0 && !best) { x._p = p; best = x; } }); });
+          f = best;
+        }
+        return f;
+      });
+    };
   }
   function pickSet(dataFn, panels, feeders) {          // NMAEYC: exact panel names; all feeders (feeders=null) or the named ones
     return function () {
       var out = [], data = dataFn();
       Object.keys(data).forEach(function (p) {
         if (panels.indexOf(nz(p)) < 0) return;
-        (data[p] || []).forEach(function (f) { if (!feeders || feeders.indexOf(nz(f.name)) >= 0) out.push(f); });
+        (data[p] || []).forEach(function (f) { if (!feeders || feeders.indexOf(nz(f.name)) >= 0) { f._p = p; out.push(f); } });
       });
       return out;
     };
   }
   function renderGhqCards() {
     paintCards(/GHQ Facility/i, /O&M/i, [
-      { u: 'kWh', m: pick(function () { return elecData; }, [['mltp1', 'tr16ic'], ['mltp2', 'tr17ic'], ['mltp3', 'tr18ic']]) },
-      { u: 'kL Domestic', m: pick(function () { return waterData; }, [['watermeter', 'dwsl04ghq']]) },
-      { u: 'kL Flushing', m: pick(function () { return waterData; }, [['watermeter', 'fwsl04ghq']]) },
-      { u: 'MWH', m: pick(function () { return btuData; }, [['ghqbtu', 'ghqbtu']]) }
+      { k: 'elec', u: 'kWh', m: pick(function () { return elecData; }, [['mltp1', 'tr16ic'], ['mltp2', 'tr17ic'], ['mltp3', 'tr18ic']]) },
+      { k: 'water', u: 'kL Domestic', m: pick(function () { return waterData; }, [['watermeter', 'dwsl04ghq']]) },
+      { k: 'water', u: 'kL Flushing', m: pick(function () { return waterData; }, [['watermeter', 'fwsl04ghq']]) },
+      { k: 'btu', u: 'MWH', m: pick(function () { return btuData; }, [['ghqbtu', 'ghqbtu']]) }
     ]);
     paintCards(/NMAEYC/i, null, [
-      { u: 'kWh', m: pickSet(function () { return elecData; }, ['nmaeycele', 'nmaeyceleelevator'], null) },
-      { u: 'kL Domestic', m: pickSet(function () { return waterData; }, ['nmaeycwater'], ['dwsl04nzone', 'dwsl05nzone', 'dwsl05mzone']) },
-      { u: 'kL Flushing', m: pickSet(function () { return waterData; }, ['nmaeycwater'], ['fwsl05nzone', 'fwsl05mzone']) },
-      { u: 'MWH', m: pickSet(function () { return btuData; }, ['nmaeycelebtu'], ['btumeter1', 'btumeter2', 'btumeter3']) }
+      { k: 'elec', u: 'kWh', m: pickSet(function () { return elecData; }, ['nmaeycele', 'nmaeyceleelevator'], null) },
+      { k: 'water', u: 'kL Domestic', m: pickSet(function () { return waterData; }, ['nmaeycwater'], ['dwsl04nzone', 'dwsl05nzone', 'dwsl05mzone']) },
+      { k: 'water', u: 'kL Flushing', m: pickSet(function () { return waterData; }, ['nmaeycwater'], ['fwsl05nzone', 'fwsl05mzone']) },
+      { k: 'btu', u: 'MWH', m: pickSet(function () { return btuData; }, ['nmaeycelebtu'], ['btumeter1', 'btumeter2', 'btumeter3']) }
     ]);
   }
   /* ================= Daily Log: Morning / Second / Night shift checklist + IT room temperature ================= */
