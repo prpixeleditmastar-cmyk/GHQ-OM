@@ -250,6 +250,19 @@
       return out;
     };
   }
+  function nmWater(kind, exact) {                      // NMAEYC water: the named meters; if they are not in the Feeders sheet, any NMAEYC / N-zone / M-zone meter of that kind
+    var strict = pickSet(function () { return waterData; }, ['nmaeycwater'], exact);
+    return function () {
+      var out = strict(); if (out.length) return out;
+      Object.keys(waterData).forEach(function (p) {
+        (waterData[p] || []).forEach(function (f) {
+          var a = nz(f.name), pp = nz(p);
+          if (a.indexOf(kind) >= 0 && (pp.indexOf('nmaeyc') >= 0 || a.indexOf('nmaeyc') >= 0 || a.indexOf('nzone') >= 0 || a.indexOf('mzone') >= 0)) { f._p = p; out.push(f); }
+        });
+      });
+      return out;
+    };
+  }
   function renderGhqCards() {
     paintCards(/GHQ Facility/i, /O&M/i, [
       { k: 'elec', u: 'kWh', m: pick(function () { return elecData; }, [['mltp1', 'tr16ic'], ['mltp2', 'tr17ic'], ['mltp3', 'tr18ic']]) },
@@ -259,8 +272,8 @@
     ]);
     paintCards(/NMAEYC/i, null, [
       { k: 'elec', u: 'kWh', m: pickSet(function () { return elecData; }, ['nmaeycele', 'nmaeyceleelevator'], null) },
-      { k: 'water', u: 'kL Domestic', m: pickSet(function () { return waterData; }, ['nmaeycwater'], ['dwsl04nzone', 'dwsl05nzone', 'dwsl05mzone']) },
-      { k: 'water', u: 'kL Flushing', m: pickSet(function () { return waterData; }, ['nmaeycwater'], ['fwsl05nzone', 'fwsl05mzone']) },
+      { k: 'water', u: 'kL Domestic', m: nmWater('dws', ['dwsl04nzone', 'dwsl05nzone', 'dwsl05mzone']) },
+      { k: 'water', u: 'kL Flushing', m: nmWater('fws', ['fwsl05nzone', 'fwsl05mzone']) },
       { k: 'btu', u: 'MWH', m: pickSet(function () { return btuData; }, ['nmaeycelebtu'], ['btumeter1', 'btumeter2', 'btumeter3']) }
     ]);
   }
@@ -859,6 +872,7 @@
       var it = s.item, c = s.st === 'Approved' ? '#34d399' : s.st === 'Rejected' ? '#f87171' : 'var(--gold-light)';
       right = '<span style="font-size:.75rem;color:' + c + '">' + (s.st === 'Approved' ? '✔ Approved' : s.st === 'Rejected' ? '✖ Rejected' : '⏳ Waiting for ' + esc(clWaiting(s.st)) + ' approval') + '</span>';
       if (it && it.no) right += '<span class="ghq-note" style="margin:0 0 0 6px">' + esc(it.no) + '</span>';
+      if (it && it.id && canHold()) right += ' <button class="btn-gold-solid" onclick="GHQ.clView(\'' + esc(it.id) + '\')">View</button>';
       if (s.st === 'Approved' && it && it.url) right += ' <a href="' + esc(it.url) + '" target="_blank" rel="noopener" style="color:var(--gold-light);font-size:.75rem">PDF</a>';
       if (s.st === 'Rejected' && it && it.by === (session && session.name)) right += ' <button class="btn-gold-solid" onclick="GHQ.clEdit(\'' + esc(it.id) + '\')">Edit &amp; resubmit</button>';
     } else if (st.open || canAdmin()) right = '<button class="btn-gold-solid" onclick="GHQ.dlOpen(\'' + sh.k + '\',\'' + kind + '\',\'' + st.date + '\')">' + (draft ? 'Continue draft' : 'Fill') + '</button>';
@@ -866,12 +880,15 @@
     return '<div class="op-item-foot" style="padding:6px 0;border-top:1px dashed rgba(212,175,55,.2)"><span style="font-size:.82rem;color:#e2e8f0">' + label + '</span><span style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end">' + right + '</span></div>' +
       (s && s.st === 'Rejected' && s.item && s.item.rem ? '<div class="ghq-note" style="color:#f87171">' + esc(s.item.rem) + '</div>' : '');
   }
+  var dlDate = '';
+  function dlSetDate(v) { dlDate = v || ''; renderDlog(); }
   function renderDlog() {
     var el = $('dlog-body'); if (!el) return;
     var h = '';
+    if (canHold()) h += '<div class="op-item-card" style="padding:8px 12px"><div style="display:flex;gap:8px;align-items:center"><label class="ghq-lbl" style="margin:0;white-space:nowrap">Checklists of date</label><input class="ghq-input" type="date" max="' + ymdOf(new Date()) + '" value="' + esc(dlDate || ymdOf(new Date())) + '" onchange="GHQ.dlSetDate(this.value)" style="flex:1"><button class="btn-gold-solid" onclick="GHQ.dlSetDate(\'\')">Today</button></div>' + (dlDate ? '<div class="ghq-note" style="margin:4px 0 0">Showing ' + esc(fmtDate(dlDate, dlDate)) + ' (Supervisor / Engineer / Admin view)</div>' : '') + '</div>';
     if (!dailyTpl.length) h += '<div class="ghq-note">Checklists not loaded yet. Open this screen once with internet.</div>';
     SHIFTS.forEach(function (sh) {
-      var st = shiftNow(sh), tag = st.open ? '<span style="color:#34d399;font-size:.72rem">● Open now</span>' : '<span style="color:var(--text-muted);font-size:.72rem">' + (st.before ? 'Opens ' + sh.s : 'Closed') + '</span>';
+      var st = dlDate && canHold() ? { open: false, date: dlDate, before: false } : shiftNow(sh), tag = dlDate && canHold() ? '' : st.open ? '<span style="color:#34d399;font-size:.72rem">● Open now</span>' : '<span style="color:var(--text-muted);font-size:.72rem">' + (st.before ? 'Opens ' + sh.s : 'Closed') + '</span>';
       h += '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">' + sh.k + ' shift</span>' + tag + '</div>' +
         '<div class="op-item-desc">' + sh.s + ' – ' + sh.e + ' · ' + esc(fmtDate(st.date, '')) + '</div>' + dlRow('Shift', sh, st) + dlRow('IT', sh, st) + '</div>';
     });
@@ -1585,6 +1602,13 @@
         (left.length ? '<details style="margin-top:6px"><summary style="font-size:.72rem;color:var(--text-muted);cursor:pointer">Show pending (' + left.length + ')</summary><div class="ghq-note" style="margin-top:4px">' + left.map(esc).join('<br>') + '</div></details>' : '<div class="ghq-note" style="margin-top:4px;color:#34d399">All readings entered ✔</div>') + '</div>';
     });
   }
+  function usualCons(kind, panel, name) {            // median of the last 7 positive consumptions of this meter
+    var list = [];
+    allEvents().forEach(function (e) { if (e.type === 'reading' && e.d && e.d.kind === kind && e.d.panel === panel && e.d.feeder === name && !/reset/i.test(e.d.note || '') && Number(e.d.consumption) > 0) list.push(Number(e.d.consumption)); });
+    list = list.slice(-7); if (!list.length) return null;
+    var q = list.slice().sort(function (a, b) { return a - b; }), m = q.length % 2 ? q[(q.length - 1) / 2] : (q[q.length / 2 - 1] + q[q.length / 2]) / 2;
+    return { m: m, n: list.length };
+  }
   function saveReading(kind) {
     var c = READ[kind], panel = $(c.p).value, idx = parseInt($(c.f).value) || 0;
     var feeder = (c.data[panel] || [])[idx];
@@ -1599,6 +1623,11 @@
       } else {
         cons = kind === 'elec' ? Math.round(val - prev) : Math.round((val - prev) * 10) / 10;
         if (val === prev && !confirm('Reading is same as the previous one. Save anyway?')) return;
+        var usual = usualCons(kind, panel, feeder.name);                // warn when the new consumption is far from the recent usual one
+        if (usual && usual.n >= 3 && val > prev) {
+          var hi = cons > usual.m * 2 && cons - usual.m > usual.m * 0.5, lo = cons < usual.m * 0.3 && usual.m - cons > usual.m * 0.5;
+          if ((hi || lo) && !confirm('⚠ Check this reading!\n\nPrevious reading: ' + prev + '\nNew reading: ' + val + '\nConsumption now: ' + cons + '\nUsual consumption (last ' + usual.n + ' readings): about ' + (Math.round(usual.m * 10) / 10) + '\n\nThe difference is ' + (hi ? 'much HIGHER' : 'much LOWER') + ' than usual. Recheck the meter.\nPress OK to save anyway, or Cancel to correct it.')) return;
+        }
       }
     }
     var d = { kind: kind, panel: panel, idx: idx, feeder: feeder.name, prev: prev, value: val, consumption: cons, note: note };
@@ -3358,7 +3387,7 @@
   window.GHQ = {
     saveReading: saveReading, login: login, logout: logout, syncNow: function () { lastErr = ''; sync().then(function () { toast(lastErr ? 'Sync error: ' + lastErr : feedersInfo.err ? 'Feeders list not loaded: ' + feedersInfo.err : '✔ Synced' + (feedersInfo.n ? ' · ' + feedersInfo.n + ' feeders' : '')); var b = $('bk-status'); if (b) renderBackup(); }); },
     monthlyReport: monthlyReport, addFeeders: addFeeders, checkServer: checkServer, renderEntries: renderEntries, saveUser: saveUser, editUser: editUser, removeUser: removeUser,
-    spSetMonth: spSetMonth, spIssueForm: spIssueForm, spIssueLookup: spIssueLookup, spCodeHint: spCodeHint, prNew: prNew, prForm: prForm, prSave: prSave, prFilter: prFilter, prKindF: prKindF, prSearch: prSearch, prExcel: prExcel, shChgSave: shChgSave, shChgDel: shChgDel, roMonth: roMonth, roPick: roPick, roTogglePdf: roTogglePdf, roTemplate: roTemplate, roUpload: roUpload, roUploadPdf: roUploadPdf, _parseRoster: parseRoster, _parseCsv: parseCsv, _clShow: clShow, _lastEvent: function () { return events[events.length - 1] || queue[queue.length - 1] || null; }, clSet: clSet, clAllOk: clAllOk, clSubmit: clSubmit, clView: clView, _ppmTest: function (rows, evs, items) { ppmRows = rows; ppmLog = {}; ppmLogId = {}; evs.forEach(apply); clItems = items; var out = {}; rows.forEach(function (e) { var ev = ppmEval(e); out[e.name] = { dates: ev.dates, wait: ev.wait, last: lastDone(e), next: ymdOf(nextDue(e)) }; }); return out; }, _astTest: function (items) { assets = { cats: ['Electrical', 'HVAC', 'Plumbing', 'Other'], items: items, canEdit: true }; renderAssets(); }, astScan: astScan, astImport: astImport, astFind: astFind, astForm: astForm, astSave: astSave, astShow: astShow, astOpen: astOpen, astSearch: astSearch, astLabel: astLabel, astLabels: astLabels, _repTest: function (t, st, en, cells, edit) { repExtra = {}; repCtx = { no: 'TEST', type: t, start: st, end: en, status: 'Pending Engineer', can: true, edit: !!edit, cells: cells }; rform(); }, repGen: repGen, repOpen: repOpen, repClose: repClose, repSave: repSave, repAct: repAct, repAddRow: repAddRow, repDl: repDl, repRegen: repRegen, dgStart: dgStart, dgStartSubmit: dgStartSubmit, dgOpen: dgOpen, dgSet: dgSet, dgSubmit: dgSubmit, dgAct: dgAct, _dgCalc: dgCalc, clAct: clAct, clEdit: clEdit, notifSetup: notifSetup, amcCat: amcCat, ctNew: ctNew, ctForm: ctForm, ctSave: ctSave, ctFilter: ctFilter, ctRender: ctRenderMaster, ctExcel: ctExcel, _ctSet: function (d) { ctData = d; renderAMCDashboard(); renderAMCMaster(); }, spSet: spSet, spItemForm: spItemForm, spItemSave: spItemSave, spTxnForm: spTxnForm, spTxnSave: spTxnSave, spExcel: spExcel, misSet: misSet, misExcel: misExcel, _spSet: function (a, b) { spItems = a; spLog = b || []; renderSp(); }, _misMonth: function (m) { misMonth = m; renderMis(); }, bdGo: bdGo, bdForm: bdForm, bdSave: bdSave, bdExcel: bdExcel, bdFilter: bdFilter, bdSearch: bdSearch, _bdSet: function (a) { bdCache = a; renderBd(); paintBdDash(); }, ptwGo: ptwGo, ptwSwitch: ptwSwitch, ptwSearch: ptwSearch, ptwForm: ptwForm, ptwSave: ptwSave, ptwClose: ptwClose, ptwReopen: ptwReopen, ptwSet: ptwSet, lotoForm: lotoForm, lotoSave: lotoSave, ptwExcel: ptwExcel, _ptwSet: function (a, b) { ptwCache = a; lotoCache = b; renderPtw(); }, amcPick: amcPick, amcUpload: amcUpload, amcAddForm: amcAddForm, amcAddSave: amcAddSave, amcExcel: amcExcel, _amcSet: function (l) { amcPpmCache = l; amcApply(); }, dlOpen: dlOpen, dlDraft: dlDraft, dlSubmit: dlSubmit, _dlSet: function (t) { dailyTpl = t; renderDlog(); }, mwForm: mwForm, mwSave: mwSave, mwDone: mwDone, mwDoneSave: mwDoneSave, mwExcel: mwExcel, mwExcelAll: mwExcelAll, _ops: renderOps, _ghqCards: renderGhqCards, ppmPdf: ppmPdf, ppmAdd: ppmAdd, ppmAddSubmit: ppmAddSubmit, ppmOpen: ppmOpen, ppmDone: ppmDone, closeModal: closeModal, backupNow: backupNow, downloadJSON: downloadJSON, downloadReadings: downloadReadings, restore: restore,
+    spSetMonth: spSetMonth, spIssueForm: spIssueForm, spIssueLookup: spIssueLookup, spCodeHint: spCodeHint, prNew: prNew, prForm: prForm, prSave: prSave, prFilter: prFilter, prKindF: prKindF, prSearch: prSearch, prExcel: prExcel, shChgSave: shChgSave, shChgDel: shChgDel, roMonth: roMonth, roPick: roPick, roTogglePdf: roTogglePdf, roTemplate: roTemplate, roUpload: roUpload, roUploadPdf: roUploadPdf, _parseRoster: parseRoster, _parseCsv: parseCsv, _clShow: clShow, _lastEvent: function () { return events[events.length - 1] || queue[queue.length - 1] || null; }, clSet: clSet, clAllOk: clAllOk, clSubmit: clSubmit, clView: clView, _ppmTest: function (rows, evs, items) { ppmRows = rows; ppmLog = {}; ppmLogId = {}; evs.forEach(apply); clItems = items; var out = {}; rows.forEach(function (e) { var ev = ppmEval(e); out[e.name] = { dates: ev.dates, wait: ev.wait, last: lastDone(e), next: ymdOf(nextDue(e)) }; }); return out; }, _astTest: function (items) { assets = { cats: ['Electrical', 'HVAC', 'Plumbing', 'Other'], items: items, canEdit: true }; renderAssets(); }, astScan: astScan, astImport: astImport, astFind: astFind, astForm: astForm, astSave: astSave, astShow: astShow, astOpen: astOpen, astSearch: astSearch, astLabel: astLabel, astLabels: astLabels, _repTest: function (t, st, en, cells, edit) { repExtra = {}; repCtx = { no: 'TEST', type: t, start: st, end: en, status: 'Pending Engineer', can: true, edit: !!edit, cells: cells }; rform(); }, repGen: repGen, repOpen: repOpen, repClose: repClose, repSave: repSave, repAct: repAct, repAddRow: repAddRow, repDl: repDl, repRegen: repRegen, dgStart: dgStart, dgStartSubmit: dgStartSubmit, dgOpen: dgOpen, dgSet: dgSet, dgSubmit: dgSubmit, dgAct: dgAct, _dgCalc: dgCalc, clAct: clAct, clEdit: clEdit, notifSetup: notifSetup, amcCat: amcCat, ctNew: ctNew, ctForm: ctForm, ctSave: ctSave, ctFilter: ctFilter, ctRender: ctRenderMaster, ctExcel: ctExcel, _ctSet: function (d) { ctData = d; renderAMCDashboard(); renderAMCMaster(); }, spSet: spSet, spItemForm: spItemForm, spItemSave: spItemSave, spTxnForm: spTxnForm, spTxnSave: spTxnSave, spExcel: spExcel, misSet: misSet, misExcel: misExcel, _spSet: function (a, b) { spItems = a; spLog = b || []; renderSp(); }, _misMonth: function (m) { misMonth = m; renderMis(); }, bdGo: bdGo, bdForm: bdForm, bdSave: bdSave, bdExcel: bdExcel, bdFilter: bdFilter, bdSearch: bdSearch, _bdSet: function (a) { bdCache = a; renderBd(); paintBdDash(); }, ptwGo: ptwGo, ptwSwitch: ptwSwitch, ptwSearch: ptwSearch, ptwForm: ptwForm, ptwSave: ptwSave, ptwClose: ptwClose, ptwReopen: ptwReopen, ptwSet: ptwSet, lotoForm: lotoForm, lotoSave: lotoSave, ptwExcel: ptwExcel, _ptwSet: function (a, b) { ptwCache = a; lotoCache = b; renderPtw(); }, amcPick: amcPick, amcUpload: amcUpload, amcAddForm: amcAddForm, amcAddSave: amcAddSave, amcExcel: amcExcel, _amcSet: function (l) { amcPpmCache = l; amcApply(); }, dlOpen: dlOpen, dlSetDate: dlSetDate, dlDraft: dlDraft, dlSubmit: dlSubmit, _dlSet: function (t) { dailyTpl = t; renderDlog(); }, mwForm: mwForm, mwSave: mwSave, mwDone: mwDone, mwDoneSave: mwDoneSave, mwExcel: mwExcel, mwExcelAll: mwExcelAll, _ops: renderOps, _ghqCards: renderGhqCards, ppmPdf: ppmPdf, ppmAdd: ppmAdd, ppmAddSubmit: ppmAddSubmit, ppmOpen: ppmOpen, ppmDone: ppmDone, closeModal: closeModal, backupNow: backupNow, downloadJSON: downloadJSON, downloadReadings: downloadReadings, restore: restore,
     _buildSheets: buildPanelSheets, _monthTasks: monthTasks, _state: function () { return { session: session, queue: queue.length, events: events.length }; }
   };
 
