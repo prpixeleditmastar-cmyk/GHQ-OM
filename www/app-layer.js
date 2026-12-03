@@ -1344,7 +1344,7 @@
     try { renderTickets(); } catch (e) {}
     try { renderAMCDashboard(); renderAMCMaster(); renderPPMSchedules(); } catch (e) {}
     try { calculateElecConsumption(); calculateWaterConsumption(); calculateBtuConsumption(); } catch (e) {}
-    try { paintReadProgress(); } catch (e) {}
+    try { paintReadProgress(); paintReadDone(); } catch (e) {}
     var es = $('screen-entries'); if (es && es.classList.contains('active')) renderEntries();
     var ps = $('screen-ppm'); if (ps && ps.classList.contains('active')) { try { renderPPM(); } catch (e) {} }
     var rps = $('screen-reports'); if (rps && rps.classList.contains('active') && !repCtx) { try { renderRep(); } catch (e) {} }
@@ -1629,6 +1629,24 @@
     list = list.slice(-7); if (!list.length) return null;
     var q = list.slice().sort(function (a, b) { return a - b; }), m = q.length % 2 ? q[(q.length - 1) / 2] : (q[q.length / 2 - 1] + q[q.length / 2]) / 2;
     return { m: m, n: list.length };
+  }
+  /* Readings: a feeder already read today is marked with a tick in the list and its value stays visible in light colour under the input */
+  var rdHooked = {};
+  function paintReadDone() {
+    var today = dayKey(Date.now()), last = {};
+    allEvents().forEach(function (e) { if (e.type === 'reading' && e.d && dayKey(e.ts) === today) last[e.d.kind + '|' + e.d.panel + '|' + e.d.feeder] = e; });
+    ['elec', 'water', 'btu'].forEach(function (k) {
+      var c = READ[k], ps = $(c.p), fs = $(c.f), inp = $(c.i); if (!ps || !fs || !inp) return;
+      if (!rdHooked[k]) { rdHooked[k] = 1; [ps, fs].forEach(function (el) { el.addEventListener('change', function () { setTimeout(paintReadDone, 30); }); }); }
+      var data = c.data[ps.value] || [];
+      Array.prototype.forEach.call(fs.options, function (o, i) {
+        var f = data[parseInt(o.value)] || data[i], done = f && last[k + '|' + ps.value + '|' + f.name];
+        var base = o.textContent.replace(/^✔ /, ''); o.textContent = (done ? '✔ ' : '') + base;
+      });
+      var f = data[parseInt(fs.value) || 0], ev = f && last[k + '|' + ps.value + '|' + f.name], note = $('rd-done-' + k);
+      if (!note) { note = document.createElement('div'); note.id = 'rd-done-' + k; inp.parentNode.insertBefore(note, inp.nextSibling); }
+      note.innerHTML = ev ? '<div style="margin-top:6px;padding:6px 10px;border-radius:8px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.35);color:#86efac;font-size:.82rem;font-weight:700">✔ Reading entered today: ' + esc(ev.d.value) + ' ' + esc(c.unit) + ' <span style="font-weight:400;opacity:.8">· ' + esc(ev.user) + ' · ' + esc(new Date(ev.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) + '</span></div>' : '';
+    });
   }
   function saveReading(kind) {
     var c = READ[kind], panel = $(c.p).value, idx = parseInt($(c.f).value) || 0;
