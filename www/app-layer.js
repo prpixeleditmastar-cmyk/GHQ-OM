@@ -159,7 +159,27 @@
     queue.forEach(function (e) { if (!map[e.id]) map[e.id] = e; });
     Object.keys(map).forEach(function (k) { out.push(map[k]); });
     out.sort(function (a, b) { return (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : ((a.seq || 1e12) - (b.seq || 1e12))); });
-    return out;
+    return applyReadingFixes(out);
+  }
+  /* A wrong reading is never deleted: a 'reading.fix' entry (who, when, why) overrides its value and the consumption of that reading and the next one */
+  function applyReadingFixes(out) {
+    var fixes = {}, any = false;
+    out.forEach(function (e) { if (e.type === 'reading.fix' && e.d && e.d.ref) { fixes[e.d.ref] = e; any = true; } });
+    if (!any) return out;
+    var last = {}, touched = {};
+    out.forEach(function (e) { if (e.type === 'reading' && e.d && fixes[e.id]) touched[e.d.kind + '|' + e.d.panel + '|' + e.d.feeder] = 1; });
+    return out.map(function (e) {
+      if (e.type !== 'reading' || !e.d) return e;
+      var k = e.d.kind + '|' + e.d.panel + '|' + e.d.feeder; if (!touched[k]) return e;
+      var f = fixes[e.id], val = f ? Number(f.d.value) : Number(e.d.value), pv = last[k] == null ? null : last[k], cons = 0;
+      if (e.d.prev != null && pv != null && val >= pv) cons = e.d.kind === 'elec' ? Math.round(val - pv) : Math.round((val - pv) * 10) / 10;
+      last[k] = val;
+      if (!f && pv === Number(e.d.prev) && val === Number(e.d.value)) return e;
+      var d = {}; Object.keys(e.d).forEach(function (x) { d[x] = e.d[x]; });
+      d.value = val; d.prev = e.d.prev == null ? null : pv; d.consumption = cons;
+      if (f) { d.fixed = true; d.orig = e.d.value; d.fixBy = f.user; d.fixWhy = f.d.reason; }
+      var c = {}; Object.keys(e).forEach(function (x) { c[x] = e[x]; }); c.d = d; return c;
+    });
   }
   function rebuild() {
     resetState();
@@ -223,6 +243,7 @@
       var days = []; lists.forEach(function (l) { l.forEach(function (r) { if (days.indexOf(r.day) < 0) days.push(r.day); }); });
       var D = days.indexOf(today) >= 0 ? today : days.sort().pop(), sum = 0, got = 0;
       if (D) lists.forEach(function (l) { var x = meterDay(l, D); if (x != null) { sum += x; got++; } });
+      if (c.f) sum = sum * c.f;
       v.textContent = got ? (c.u === 'kWh' ? Math.round(sum).toLocaleString() : (Math.round(sum * 10) / 10).toLocaleString(undefined, { minimumFractionDigits: 1 })) : '—';
       sub.textContent = c.u + (got ? ' · ' + fmtDate(D, D) + (D !== today ? '' : ' (today)') : found ? ' · no reading yet' : ' · meter not found in Feeders') + (got && got < want ? ' (' + got + '/' + want + ' meters)' : '');
     });
@@ -268,13 +289,13 @@
       { k: 'elec', u: 'kWh', m: pick(function () { return elecData; }, [['mltp1', 'tr16ic'], ['mltp2', 'tr17ic'], ['mltp3', 'tr18ic']]) },
       { k: 'water', u: 'kL Domestic', m: pick(function () { return waterData; }, [['watermeter', 'dwsl04ghq']]) },
       { k: 'water', u: 'kL Flushing', m: pick(function () { return waterData; }, [['watermeter', 'fwsl04ghq']]) },
-      { k: 'btu', u: 'MWH', m: pick(function () { return btuData; }, [['ghqbtu', 'ghqbtu']]) }
+      { k: 'btu', u: 'TR', f: 1000 / 12000, m: pick(function () { return btuData; }, [['ghqbtu', 'ghqbtu']]) }
     ]);
     paintCards(/NMAEYC/i, null, [
       { k: 'elec', u: 'kWh', m: pickSet(function () { return elecData; }, ['nmaeycele', 'nmaeyceleelevator'], null) },
       { k: 'water', u: 'kL Domestic', m: nmWater('dws', ['dwsl04nzone', 'dwsl05nzone', 'dwsl05mzone']) },
       { k: 'water', u: 'kL Flushing', m: nmWater('fws', ['fwsl05nzone', 'fwsl05mzone']) },
-      { k: 'btu', u: 'MWH', m: pickSet(function () { return btuData; }, ['nmaeycelebtu'], ['btumeter1', 'btumeter2', 'btumeter3']) }
+      { k: 'btu', u: 'kW', f: 1000 / 3.412, m: pickSet(function () { return btuData; }, ['nmaeycelebtu'], ['btumeter1', 'btumeter2', 'btumeter3']) }
     ]);
   }
   /* ================= Daily Log: Morning / Second / Night shift checklist + IT room temperature ================= */
@@ -1858,7 +1879,8 @@
   function label(ev) {
     var d = ev.d || {};
     switch (ev.type) {
-      case 'reading': return '⚡ ' + (READ[d.kind] ? READ[d.kind].label : d.kind) + ' — ' + d.feeder + ': ' + d.value + ' ' + (READ[d.kind] ? READ[d.kind].unit : '') + (d.prev == null ? ' (opening)' : ' (used ' + d.consumption + ')');
+      case 'reading.fix': return '✎ Correction — ' + d.feeder + ': ' + d.old + ' → ' + d.value + (d.reason ? ' (' + d.reason + ')' : '');
+      case 'reading': return (d.fixed ? '✎ ' : '') + '⚡ ' + (READ[d.kind] ? READ[d.kind].label : d.kind) + ' — ' + d.feeder + ': ' + d.value + ' ' + (READ[d.kind] ? READ[d.kind].unit : '') + (d.prev == null ? ' (opening)' : ' (used ' + d.consumption + ')');
       case 'ticket.create': return '🎫 New ticket ' + d.ticket.id + ' — ' + d.ticket.title;
       case 'ticket.close': return '✅ Closed ' + d.id + (d.notes ? ' — ' + d.notes : '');
       case 'ticket.hold': return '⏸ Hold ' + d.id + ' until ' + d.until + ' — ' + d.reason;
@@ -1918,8 +1940,26 @@
       '<button class="ghq-btn danger" onclick="GHQ.restore()">Restore from file</button></div>');
   }
 
+  function canFixReading(e) { return canHold() || (e.user === (session && session.name) && Date.now() - new Date(e.ts).getTime() < 3 * 864e5); }
+  function rdFix(id) {
+    var e = allEvents().filter(function (x) { return x.id === id; })[0]; if (!e || !canFixReading(e)) { toast('Not allowed'); return; }
+    var d = e.d, u = READ[d.kind] ? READ[d.kind].unit : '';
+    modal('<h3 class="ghq-h3">Correct reading</h3><div class="ghq-note">' + esc(d.feeder) + ' · ' + esc(d.panel) + '<br>Entered by ' + esc(e.user) + ' on ' + esc(fmt(e.ts)) + '<br>Previous reading: ' + (d.prev == null ? '— (opening)' : esc(d.prev)) + ' · Saved value: <b>' + esc(d.value) + '</b> ' + esc(u) + '</div>' +
+      '<label class="ghq-lbl">Correct reading *</label><input id="rf-val" class="ghq-input" type="number" step="any" inputmode="decimal" placeholder="' + esc(d.value) + '">' +
+      '<label class="ghq-lbl">Reason *</label><input id="rf-why" class="ghq-input" placeholder="e.g. typing mistake">' +
+      '<div class="ghq-note">The old value stays in the history (who corrected, when, why). The consumption of this reading and the next one is recalculated.</div>' +
+      '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" onclick="GHQ.rdFixSave(\'' + esc(id) + '\')">Save correction</button></div>');
+  }
+  function rdFixSave(id) {
+    var e = allEvents().filter(function (x) { return x.id === id; })[0]; if (!e) return;
+    var v = parseFloat(($('rf-val') || {}).value), why = (($('rf-why') || {}).value || '').trim();
+    if (isNaN(v)) { toast('Enter the correct reading'); return; }
+    if (!why) { toast('Enter the reason'); return; }
+    if (e.d.prev != null && v < e.d.prev && !confirm('New value is lower than the previous reading (' + e.d.prev + '). Save anyway?')) return;
+    commit('reading.fix', { ref: id, kind: e.d.kind, panel: e.d.panel, feeder: e.d.feeder, old: e.d.value, value: v, reason: why }).then(function () { closeModal(); toast('✔ Reading corrected'); renderEntries(); });
+  }
   function renderEntries() {
-    var isAdmin = isAdm(), sel = $('entries-user');
+    var isAdmin = isAdm() || canHold(), sel = $('entries-user');
     $('entries-filter-wrap').style.display = isAdmin ? 'block' : 'none';
     var evs = allEvents().slice().reverse(), users = {};
     evs.forEach(function (e) { users[e.user] = 1; });
@@ -1933,7 +1973,8 @@
     $('entries-sub').textContent = (isAdmin ? (who || 'All users') : session.name) + ' · ' + list.length + ' recent';
     var pend = {}; queue.forEach(function (e) { pend[e.id] = 1; });
     $('entries-list').innerHTML = list.length ? list.map(function (e) {
-      return '<div class="ghq-row"><b>' + esc(label(e)) + '</b><span>' + esc(e.user) + ' · ' + esc(fmt(e.ts)) + (pend[e.id] ? ' · <i class="pend">pending sync</i>' : '') + '</span></div>';
+      var fixBtn = e.type === 'reading' && canFixReading(e) ? ' <button class="btn-gold-solid" style="padding:2px 8px;font-size:.7rem" onclick="GHQ.rdFix(\'' + esc(e.id) + '\')">Correct</button>' : '';
+      return '<div class="ghq-row"><b>' + esc(label(e)) + '</b><span>' + esc(e.user) + ' · ' + esc(fmt(e.ts)) + (pend[e.id] ? ' · <i class="pend">pending sync</i>' : '') + (e.d && e.d.fixed ? ' · <i class="pend">corrected (was ' + esc(e.d.orig) + ')</i>' : '') + fixBtn + '</span></div>';
     }).join('') : '<div class="ghq-note">No entries yet.</div>';
   }
 
@@ -3387,7 +3428,7 @@
   window.GHQ = {
     saveReading: saveReading, login: login, logout: logout, syncNow: function () { lastErr = ''; sync().then(function () { toast(lastErr ? 'Sync error: ' + lastErr : feedersInfo.err ? 'Feeders list not loaded: ' + feedersInfo.err : '✔ Synced' + (feedersInfo.n ? ' · ' + feedersInfo.n + ' feeders' : '')); var b = $('bk-status'); if (b) renderBackup(); }); },
     monthlyReport: monthlyReport, addFeeders: addFeeders, checkServer: checkServer, renderEntries: renderEntries, saveUser: saveUser, editUser: editUser, removeUser: removeUser,
-    spSetMonth: spSetMonth, spIssueForm: spIssueForm, spIssueLookup: spIssueLookup, spCodeHint: spCodeHint, prNew: prNew, prForm: prForm, prSave: prSave, prFilter: prFilter, prKindF: prKindF, prSearch: prSearch, prExcel: prExcel, shChgSave: shChgSave, shChgDel: shChgDel, roMonth: roMonth, roPick: roPick, roTogglePdf: roTogglePdf, roTemplate: roTemplate, roUpload: roUpload, roUploadPdf: roUploadPdf, _parseRoster: parseRoster, _parseCsv: parseCsv, _clShow: clShow, _lastEvent: function () { return events[events.length - 1] || queue[queue.length - 1] || null; }, clSet: clSet, clAllOk: clAllOk, clSubmit: clSubmit, clView: clView, _ppmTest: function (rows, evs, items) { ppmRows = rows; ppmLog = {}; ppmLogId = {}; evs.forEach(apply); clItems = items; var out = {}; rows.forEach(function (e) { var ev = ppmEval(e); out[e.name] = { dates: ev.dates, wait: ev.wait, last: lastDone(e), next: ymdOf(nextDue(e)) }; }); return out; }, _astTest: function (items) { assets = { cats: ['Electrical', 'HVAC', 'Plumbing', 'Other'], items: items, canEdit: true }; renderAssets(); }, astScan: astScan, astImport: astImport, astFind: astFind, astForm: astForm, astSave: astSave, astShow: astShow, astOpen: astOpen, astSearch: astSearch, astLabel: astLabel, astLabels: astLabels, _repTest: function (t, st, en, cells, edit) { repExtra = {}; repCtx = { no: 'TEST', type: t, start: st, end: en, status: 'Pending Engineer', can: true, edit: !!edit, cells: cells }; rform(); }, repGen: repGen, repOpen: repOpen, repClose: repClose, repSave: repSave, repAct: repAct, repAddRow: repAddRow, repDl: repDl, repRegen: repRegen, dgStart: dgStart, dgStartSubmit: dgStartSubmit, dgOpen: dgOpen, dgSet: dgSet, dgSubmit: dgSubmit, dgAct: dgAct, _dgCalc: dgCalc, clAct: clAct, clEdit: clEdit, notifSetup: notifSetup, amcCat: amcCat, ctNew: ctNew, ctForm: ctForm, ctSave: ctSave, ctFilter: ctFilter, ctRender: ctRenderMaster, ctExcel: ctExcel, _ctSet: function (d) { ctData = d; renderAMCDashboard(); renderAMCMaster(); }, spSet: spSet, spItemForm: spItemForm, spItemSave: spItemSave, spTxnForm: spTxnForm, spTxnSave: spTxnSave, spExcel: spExcel, misSet: misSet, misExcel: misExcel, _spSet: function (a, b) { spItems = a; spLog = b || []; renderSp(); }, _misMonth: function (m) { misMonth = m; renderMis(); }, bdGo: bdGo, bdForm: bdForm, bdSave: bdSave, bdExcel: bdExcel, bdFilter: bdFilter, bdSearch: bdSearch, _bdSet: function (a) { bdCache = a; renderBd(); paintBdDash(); }, ptwGo: ptwGo, ptwSwitch: ptwSwitch, ptwSearch: ptwSearch, ptwForm: ptwForm, ptwSave: ptwSave, ptwClose: ptwClose, ptwReopen: ptwReopen, ptwSet: ptwSet, lotoForm: lotoForm, lotoSave: lotoSave, ptwExcel: ptwExcel, _ptwSet: function (a, b) { ptwCache = a; lotoCache = b; renderPtw(); }, amcPick: amcPick, amcUpload: amcUpload, amcAddForm: amcAddForm, amcAddSave: amcAddSave, amcExcel: amcExcel, _amcSet: function (l) { amcPpmCache = l; amcApply(); }, dlOpen: dlOpen, dlSetDate: dlSetDate, dlDraft: dlDraft, dlSubmit: dlSubmit, _dlSet: function (t) { dailyTpl = t; renderDlog(); }, mwForm: mwForm, mwSave: mwSave, mwDone: mwDone, mwDoneSave: mwDoneSave, mwExcel: mwExcel, mwExcelAll: mwExcelAll, _ops: renderOps, _ghqCards: renderGhqCards, ppmPdf: ppmPdf, ppmAdd: ppmAdd, ppmAddSubmit: ppmAddSubmit, ppmOpen: ppmOpen, ppmDone: ppmDone, closeModal: closeModal, backupNow: backupNow, downloadJSON: downloadJSON, downloadReadings: downloadReadings, restore: restore,
+    spSetMonth: spSetMonth, spIssueForm: spIssueForm, spIssueLookup: spIssueLookup, spCodeHint: spCodeHint, prNew: prNew, prForm: prForm, prSave: prSave, prFilter: prFilter, prKindF: prKindF, prSearch: prSearch, prExcel: prExcel, shChgSave: shChgSave, shChgDel: shChgDel, roMonth: roMonth, roPick: roPick, roTogglePdf: roTogglePdf, roTemplate: roTemplate, roUpload: roUpload, roUploadPdf: roUploadPdf, _parseRoster: parseRoster, _parseCsv: parseCsv, _clShow: clShow, _lastEvent: function () { return events[events.length - 1] || queue[queue.length - 1] || null; }, clSet: clSet, clAllOk: clAllOk, clSubmit: clSubmit, clView: clView, _ppmTest: function (rows, evs, items) { ppmRows = rows; ppmLog = {}; ppmLogId = {}; evs.forEach(apply); clItems = items; var out = {}; rows.forEach(function (e) { var ev = ppmEval(e); out[e.name] = { dates: ev.dates, wait: ev.wait, last: lastDone(e), next: ymdOf(nextDue(e)) }; }); return out; }, _astTest: function (items) { assets = { cats: ['Electrical', 'HVAC', 'Plumbing', 'Other'], items: items, canEdit: true }; renderAssets(); }, astScan: astScan, astImport: astImport, astFind: astFind, astForm: astForm, astSave: astSave, astShow: astShow, astOpen: astOpen, astSearch: astSearch, astLabel: astLabel, astLabels: astLabels, _repTest: function (t, st, en, cells, edit) { repExtra = {}; repCtx = { no: 'TEST', type: t, start: st, end: en, status: 'Pending Engineer', can: true, edit: !!edit, cells: cells }; rform(); }, repGen: repGen, repOpen: repOpen, repClose: repClose, repSave: repSave, repAct: repAct, repAddRow: repAddRow, repDl: repDl, repRegen: repRegen, dgStart: dgStart, dgStartSubmit: dgStartSubmit, dgOpen: dgOpen, dgSet: dgSet, dgSubmit: dgSubmit, dgAct: dgAct, _dgCalc: dgCalc, clAct: clAct, clEdit: clEdit, notifSetup: notifSetup, amcCat: amcCat, ctNew: ctNew, ctForm: ctForm, ctSave: ctSave, ctFilter: ctFilter, ctRender: ctRenderMaster, ctExcel: ctExcel, _ctSet: function (d) { ctData = d; renderAMCDashboard(); renderAMCMaster(); }, spSet: spSet, spItemForm: spItemForm, spItemSave: spItemSave, spTxnForm: spTxnForm, spTxnSave: spTxnSave, spExcel: spExcel, misSet: misSet, misExcel: misExcel, _spSet: function (a, b) { spItems = a; spLog = b || []; renderSp(); }, _misMonth: function (m) { misMonth = m; renderMis(); }, bdGo: bdGo, bdForm: bdForm, bdSave: bdSave, bdExcel: bdExcel, bdFilter: bdFilter, bdSearch: bdSearch, _bdSet: function (a) { bdCache = a; renderBd(); paintBdDash(); }, ptwGo: ptwGo, ptwSwitch: ptwSwitch, ptwSearch: ptwSearch, ptwForm: ptwForm, ptwSave: ptwSave, ptwClose: ptwClose, ptwReopen: ptwReopen, ptwSet: ptwSet, lotoForm: lotoForm, lotoSave: lotoSave, ptwExcel: ptwExcel, _ptwSet: function (a, b) { ptwCache = a; lotoCache = b; renderPtw(); }, amcPick: amcPick, amcUpload: amcUpload, amcAddForm: amcAddForm, amcAddSave: amcAddSave, amcExcel: amcExcel, _amcSet: function (l) { amcPpmCache = l; amcApply(); }, dlOpen: dlOpen, rdFix: rdFix, rdFixSave: rdFixSave, dlSetDate: dlSetDate, dlDraft: dlDraft, dlSubmit: dlSubmit, _dlSet: function (t) { dailyTpl = t; renderDlog(); }, mwForm: mwForm, mwSave: mwSave, mwDone: mwDone, mwDoneSave: mwDoneSave, mwExcel: mwExcel, mwExcelAll: mwExcelAll, _ops: renderOps, _ghqCards: renderGhqCards, ppmPdf: ppmPdf, ppmAdd: ppmAdd, ppmAddSubmit: ppmAddSubmit, ppmOpen: ppmOpen, ppmDone: ppmDone, closeModal: closeModal, backupNow: backupNow, downloadJSON: downloadJSON, downloadReadings: downloadReadings, restore: restore,
     _buildSheets: buildPanelSheets, _monthTasks: monthTasks, _state: function () { return { session: session, queue: queue.length, events: events.length }; }
   };
 
