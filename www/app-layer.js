@@ -497,6 +497,7 @@
       sec.insertAdjacentHTML('beforeend', '<div id="bd-dash-list"></div>');
     });
     paintBdDash();
+    try { paintPendDash(); } catch (e) {}
   }
   function bdOpenList() { return bdCache.filter(function (x) { return x.status !== 'Closed'; }); }
   function paintBdDash() {
@@ -944,7 +945,7 @@
             : '<input class="ghq-input dl-in" data-i="' + i + '" data-f="a" placeholder="PRE check — status / remark" value="' + esc(v.a || '') + '"><input class="ghq-input dl-in" data-i="' + i + '" data-f="b" placeholder="POST check — status / remark" value="' + esc(v.b || '') + '" style="margin-top:4px">') + '</div>';
       }
     });
-    h += '</div><div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="' + (opt.resub ? 'GHQ.closeModal()' : 'GHQ.dlDraft(true)') + '">' + (opt.resub ? 'Cancel' : 'Save draft') + '</button><button class="ghq-btn" onclick="GHQ.dlSubmit(\'' + shK + '\',\'' + kind + '\',\'' + date + '\',\'' + (opt.resub || '') + '\')">' + (opt.resub ? 'Resubmit for approval' : 'Submit') + '</button></div>';
+    h += '</div>' + sigPad('sig-dl') + '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="' + (opt.resub ? 'GHQ.closeModal()' : 'GHQ.dlDraft(true)') + '">' + (opt.resub ? 'Cancel' : 'Save draft') + '</button><button class="ghq-btn" onclick="GHQ.dlSubmit(\'' + shK + '\',\'' + kind + '\',\'' + date + '\',\'' + (opt.resub || '') + '\')">' + (opt.resub ? 'Resubmit for approval' : 'Submit') + '</button></div>';
     modal(h);
     var f = $('dl-form'); if (f && !opt.resub) f.addEventListener('input', function () { dlDraft(false); });
   }
@@ -969,7 +970,8 @@
       }
     });
     if (empty && !confirm(empty + ' entr' + (empty === 1 ? 'y is' : 'ies are') + ' empty. Submit anyway?')) return;
-    var d = { dkey: dlKey(date, shK, kind), form: kind === 'IT' ? 'IT' : shK, shift: shK, date: date, eq: dlEq(kind, shK), tag: '', loc: 'GHQ',
+    var sg = sigGet('sig-dl'); if (!sg && !confirm('You have not signed. Submit without signature?')) return;
+    var d = { sig: sg, dkey: dlKey(date, shK, kind), form: kind === 'IT' ? 'IT' : shK, shift: shK, date: date, eq: dlEq(kind, shK), tag: '', loc: 'GHQ',
       title: kind === 'IT' ? 'IT Room Temperature Logsheet' : 'GHQ CHECKLIST - ' + shK,
       fields: [{ l: 'Shift', v: shK }, { l: 'Technician', v: session ? session.name : '' }, { l: 'Date', v: fmtDate(date, date) }, { l: 'Shift time', v: (SHIFTS.filter(function (z) { return z.k === shK; })[0] || {}).s + ' – ' + (SHIFTS.filter(function (z) { return z.k === shK; })[0] || {}).e }],
       items: items, cols: kind === 'IT' ? { sr: 'Sr.', pt: 'Tag No', st: 'Temperature', rm: 'Defect (Noise / Sweating) / Remarks' } : { sr: 'Sr.', pt: 'Check Point', st: 'PRE Check Status / Remark', rm: 'POST Check Status / Remark' } };
@@ -1632,6 +1634,11 @@
   }
   /* Readings: a feeder already read today is marked with a tick in the list and its value stays visible in light colour under the input */
   var rdHooked = {};
+  function prevOf(k, panel, name) {                    // last reading of this meter before today (value + day)
+    var today = dayKey(Date.now()), r = null;
+    allEvents().forEach(function (e) { if (e.type === 'reading' && e.d && e.d.kind === k && e.d.panel === panel && e.d.feeder === name && dayKey(e.ts) < today) r = { v: e.d.value, day: dayKey(e.ts) }; });
+    return r;
+  }
   function paintReadDone() {
     var today = dayKey(Date.now()), last = {};
     allEvents().forEach(function (e) { if (e.type === 'reading' && e.d && dayKey(e.ts) === today) last[e.d.kind + '|' + e.d.panel + '|' + e.d.feeder] = e; });
@@ -1644,8 +1651,16 @@
         var base = o.textContent.replace(/^✔ /, ''); o.textContent = (done ? '✔ ' : '') + base;
       });
       var f = data[parseInt(fs.value) || 0], ev = f && last[k + '|' + ps.value + '|' + f.name], note = $('rd-done-' + k);
+      /* previous (before today) reading shown above the input - read only */
+      var pv = f && prevOf(k, ps.value, f.name), pb = $('rd-prev-' + k);
+      if (!pb) { pb = document.createElement('div'); pb.id = 'rd-prev-' + k; var lb = inp.previousElementSibling; inp.parentNode.insertBefore(pb, lb && lb.tagName === 'LABEL' ? lb : inp); }
+      pb.innerHTML = f ? '<div style="margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(148,163,184,.12);border:1px solid rgba(148,163,184,.3);font-size:.82rem"><span style="color:var(--text-muted)">Previous reading' + (pv && pv.day ? ' (' + esc(fmtDate(pv.day, pv.day)) + ')' : '') + '</span><div style="font-weight:800;font-size:1.05rem;color:#cbd5e1">' + esc(pv ? pv.v : '—') + ' <small style="font-weight:400">' + esc(c.unit) + '</small></div></div>' : '';
+      /* only today's consumption is shown (no yesterday box) */
+      var te = $(k + '-today-val'), yb = $(k + '-yesterday-val'); if (yb && yb.parentNode) yb.parentNode.style.display = 'none';
+      if (te) { var typed = (inp.value || '').trim() !== ''; if (!typed) te.innerHTML = (ev ? esc(String(ev.d.consumption)) : '—') + ' <small>' + esc(c.unit) + '</small>'; }
+      if (!inp._ghqIn) { inp._ghqIn = 1; inp.addEventListener('input', function () { setTimeout(paintReadDone, 0); }); }
       if (!note) { note = document.createElement('div'); note.id = 'rd-done-' + k; inp.parentNode.insertBefore(note, inp.nextSibling); }
-      note.innerHTML = ev ? '<div style="margin-top:6px;padding:6px 10px;border-radius:8px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.35);color:#86efac;font-size:.82rem;font-weight:700">✔ Reading entered today: ' + esc(ev.d.value) + ' ' + esc(c.unit) + ' <span style="font-weight:400;opacity:.8">· ' + esc(ev.user) + ' · ' + esc(new Date(ev.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) + '</span></div>' : '';
+      note.innerHTML = ev ? '<div style="margin-top:6px;padding:6px 10px;border-radius:8px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.35);color:#86efac;font-size:.82rem;font-weight:700">✔ Reading entered today: ' + esc(ev.d.value) + ' ' + esc(c.unit) + ' · used ' + esc(ev.d.consumption) + ' <span style="font-weight:400;opacity:.8">· ' + esc(ev.user) + ' · ' + esc(new Date(ev.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) + '</span></div>' : '';
     });
   }
   function saveReading(kind) {
@@ -2154,6 +2169,7 @@
   }
 
   function start() {
+    try { paintPendDash(); } catch (e) {}
     var duty = $('duty-name'); if (duty) duty.textContent = session.name + (session.work ? ' (' + session.work + ')' : '');
     var ribbon = document.querySelectorAll('.status-ribbon span');
     var pill = $('ghq-pill');
@@ -2351,6 +2367,30 @@
     });
   }
   window.GHQ_back = function () { try { return goBack(false); } catch (e) { return false; } };
+  /* ===== on-screen signature pad (finger / pen). Saved as a small PNG (base64) and printed above the name on the checklist PDF ===== */
+  function sigPad(id) {
+    return '<label class="ghq-lbl" style="margin-top:10px">Signature <span style="opacity:.7;font-weight:400">(sign with your finger)</span></label>' +
+      '<canvas id="' + id + '" class="ghq-sig" width="360" height="120" style="width:100%;height:120px;background:#fff;border-radius:8px;touch-action:none;display:block"></canvas>' +
+      '<button type="button" class="ghq-btn ghost" style="margin-top:4px;padding:4px 10px;font-size:.75rem" onclick="GHQ.sigClear(\'' + id + '\')">Clear signature</button>';
+  }
+  function sigClear(id) { var c = $(id); if (!c) return; c.getContext('2d').clearRect(0, 0, c.width, c.height); c.dataset.dirty = ''; }
+  function sigGet(id) { var c = $(id); if (!c || c.dataset.dirty !== '1') return ''; var u = c.toDataURL('image/png'); return u.slice(u.indexOf(',') + 1); }
+  (function sigEvents() {
+    var cur = null, last = null;
+    function pos(c, e) { var r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height }; }
+    document.addEventListener('pointerdown', function (e) {
+      var c = e.target; if (!c || !c.classList || !c.classList.contains('ghq-sig')) return;
+      cur = c; var x = c.getContext('2d');
+      if (c.dataset.dirty !== '1') { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }
+      x.lineWidth = 3; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#111';
+      last = pos(c, e); x.beginPath(); x.moveTo(last.x, last.y); x.lineTo(last.x + 0.1, last.y + 0.1); x.stroke(); c.dataset.dirty = '1';
+      try { c.setPointerCapture(e.pointerId); } catch (er) {} e.preventDefault();
+    });
+    document.addEventListener('pointermove', function (e) {
+      if (!cur) return; var p2_ = pos(cur, e), x = cur.getContext('2d'); x.beginPath(); x.moveTo(last.x, last.y); x.lineTo(p2_.x, p2_.y); x.stroke(); last = p2_; e.preventDefault();
+    });
+    ['pointerup', 'pointercancel'].forEach(function (n) { document.addEventListener(n, function () { cur = null; }); });
+  })();
   function modal(html) {
     closeModal();
     var o = document.createElement('div'); o.id = 'ghq-ov'; o.className = 'ghq-ov';
@@ -2436,7 +2476,7 @@
     });
     h += '<label class="ghq-lbl" style="margin-top:8px">Done on</label><input id="cl-date" type="date" class="ghq-input" value="' + ymdOf(new Date()) + '" readonly>' +
       '<label class="ghq-lbl">Overall remarks (optional)</label><input id="cl-note" class="ghq-input" placeholder="Remarks">' +
-      '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Close</button><button class="ghq-btn" onclick="GHQ.clSubmit()">Submit &amp; create PDF</button></div>';
+      sigPad('sig-cl') + '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Close</button><button class="ghq-btn" onclick="GHQ.clSubmit()">Submit &amp; create PDF</button></div>';
     modal(h);
   }
   function optKind(o) { return /not\s*ok|nok|fail|defect|abnormal/i.test(o) ? 'bad' : /^(n\/?a|not applicable)$/i.test(o) ? 'na' : 'ok'; }
@@ -2474,7 +2514,8 @@
       else { var inp = document.querySelector('.cl-f[data-k="' + k + '"]'); v = inp ? inp.value.trim() : ''; }
       return { l: f.l, v: v };
     });
-    var d = { key: eqKey(c.e), eq: c.e.name, tag: c.e.tag || '', loc: c.e.loc || '', title: c.title, cols: c.cols || null, fields: flds, date: date, note: $('cl-note').value.trim(), items: out };
+    var sg = sigGet('sig-cl'); if (!sg && !confirm('You have not signed. Submit without signature?')) return;
+    var d = { sig: sg, key: eqKey(c.e), eq: c.e.name, tag: c.e.tag || '', loc: c.e.loc || '', title: c.title, cols: c.cols || null, fields: flds, date: date, note: $('cl-note').value.trim(), items: out };
     if (JSON.stringify(d).length > 40000) { toast('Checklist is too long to save'); return; }
     if (c.resub) {
       if (!navigator.onLine) { toast('Internet required to resubmit'); return; }
@@ -2584,7 +2625,7 @@
         h += '<div style="border-bottom:1px dashed rgba(212,175,55,.2);padding:6px 0;font-size:.8rem;color:#e2e8f0"><div>' + esc(x.sr || n) + '. ' + esc(x.t) + '</div><div style="color:' + (bad ? '#f87171' : '#34d399') + ';font-weight:700">' + esc(x.s) + (x.v ? ' · ' + esc(x.v) : '') + '</div>' + (x.r ? '<div style="color:var(--text-muted)">' + esc(x.r) + '</div>' : '') + '</div>';
       });
       if (d.note) h += '<div class="ghq-note" style="margin-top:6px">Remarks: ' + esc(d.note) + '</div>';
-      if (r.can) h += '<label class="ghq-lbl" style="margin-top:8px">Reason (needed only to reject)</label><input id="cv-note" class="ghq-input" placeholder="Reason">' +
+      if (r.can) h += '<label class="ghq-lbl" style="margin-top:8px">Reason (needed only to reject)</label><input id="cv-note" class="ghq-input" placeholder="Reason">' + sigPad('sig-act') +
         '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.clAct(\'' + esc(id) + '\',\'reject\')">Reject</button><button class="ghq-btn" onclick="GHQ.clAct(\'' + esc(id) + '\',\'approve\')">Approve</button></div><button class="ghq-btn ghost" style="margin-top:6px" onclick="GHQ.closeModal()">Close</button>';
       else h += '<button class="ghq-btn ghost" style="margin-top:8px" onclick="GHQ.closeModal()">Close</button>';
       modal(h);
@@ -2593,15 +2634,32 @@
   function clAct(id, act) {
     var note = ($('cv-note') || {}).value || '';
     if (act === 'reject' && !note.trim()) { toast('Enter the reason to reject'); return; }
+    var sg = act === 'approve' ? sigGet('sig-act') : '';
+    if (act === 'approve' && !sg && !confirm('You have not signed. Approve without signature?')) return;
     toast('Please wait…');
-    api('cl_act', { id: id, act: act, note: note.trim() }).then(function (r) {
+    api('cl_act', { id: id, act: act, note: note.trim(), sig: sg }).then(function (r) {
       if (!r.ok) throw new Error(r.error || 'error');
       closeModal();
       toast(r.status === 'Approved' ? '✔ Approved — final PDF created' : r.status === 'Rejected' ? 'Checklist rejected' : '✔ Approved — sent to ' + clWaiting(r.status));
       return pullChecklists().then(pullPpm).then(pullReports).then(function () { renderPPM(); });
     }).catch(function (e) { toast(String(e && e.message) === 'Failed to fetch' ? 'Internet required' : 'Error: ' + (e && e.message || e)); });
   }
+  /* Dashboard: "Pending Approvals" - everything waiting for this user's approval (checklists, DG trials, reports) */
+  function paintPendDash() {
+    var bdSec = $('bd-dash'); if (!bdSec || !session) return;
+    var sec = $('pend-dash');
+    if (!sec) { sec = document.createElement('div'); sec.id = 'pend-dash'; sec.className = bdSec.className; bdSec.parentNode.insertBefore(sec, bdSec); }
+    var rows = [];
+    clItems.forEach(function (x) { if (x.can) rows.push({ t: /^JWC-GHQ-(DL|IT)/.test(x.no) ? 'Daily Log' : 'PPM Checklist', no: x.no, n: x.eq + (x.tag ? ' [' + x.tag + ']' : ''), d: x.date, by: x.by, st: x.status, go: "GHQ.clView('" + x.id + "')" }); });
+    dgItems.forEach(function (x) { if (x.can) rows.push({ t: 'DG Load Trial', no: x.no, n: x.dg || '', d: x.date, by: x.by || '', st: x.status, go: "GHQ.dgOpen('" + x.no + "')" }); });
+    repItems.forEach(function (x) { if (x.can) rows.push({ t: x.type, no: x.no, n: x.type + ' ' + fmtDate(x.start, x.start), d: x.start, by: '', st: x.status, go: "GHQ.repOpen('" + x.no + "')" }); });
+    sec.innerHTML = '<div class="section-title"><span>Pending Approvals</span><span style="color:' + (rows.length ? '#fbbf24' : '#34d399') + '">' + rows.length + ' for you</span></div>' +
+      (rows.length ? rows.slice(0, 8).map(function (r) {
+        return '<div class="task-card" onclick="' + esc(r.go) + '" style="background:var(--card-bg);border-radius:10px;padding:10px 12px;border:1px solid var(--border-gold);margin-bottom:8px;cursor:pointer"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:.84rem">' + esc(r.n) + '</b><span style="font-size:.68rem;color:var(--gold-light);white-space:nowrap">' + esc(r.st.replace('Pending ', 'Waiting: ')) + '</span></div><div style="font-size:.72rem;color:var(--text-muted)">' + esc(r.t) + ' · ' + esc(r.no) + (r.d ? ' · ' + esc(fmtDate(r.d, r.d)) : '') + (r.by ? ' · by ' + esc(r.by) : '') + '</div></div>';
+      }).join('') + (rows.length > 8 ? '<div class="ghq-note">+ ' + (rows.length - 8) + ' more — tap the bell</div>' : '') : '<div class="ghq-note" style="color:#34d399">Nothing is waiting for your approval ✔</div>');
+  }
   function updateBell() {
+    try { paintPendDash(); } catch (e) {}
     var b = document.querySelector('.action-btn .fa-bell'); b = b && b.parentNode; if (!b) return;
     var c = clItems.filter(function (r) { return r.can; }).length + dgItems.filter(function (r) { return r.can; }).length + repItems.filter(function (r) { return r.can; }).length, bd = b.querySelector('.ghq-badge');
     if (!b._ghq) { b._ghq = 1; b.style.position = 'relative'; b.setAttribute('onclick', ''); b.onclick = function () { if (!clItems.some(function (r) { return r.can; }) && dgItems.some(function (r) { return r.can; })) { openModule('screen-dg'); return; } if (!clItems.some(function (r) { return r.can; }) && repItems.some(function (r) { return r.can; })) { openModule('screen-reports'); return; } openModule('screen-ppm'); setTimeout(function () { var a = $('ppm-approvals'); if (a) a.scrollIntoView({ behavior: 'smooth' }); }, 150); }; }
@@ -2749,8 +2807,8 @@
     h += '<label class="ghq-lbl" style="margin-top:8px">Meter multiplying factor (MF)</label><input id="dgf-mf" class="ghq-input dg-in" inputmode="decimal" value="' + esc(d.mf == null ? t.mf : d.mf) + '"' + (ed ? '' : ' readonly') + '>' +
       '<div id="dg-calc">' + calcBlock(d) + '</div>' +
       '<label class="ghq-lbl" style="margin-top:8px">Overall remarks (optional)</label><input id="dgf-note" class="ghq-input dg-in" value="' + esc(d.note || '') + '"' + (ed ? '' : ' readonly') + '>';
-    if (ed) h += '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Close (draft saved)</button><button class="ghq-btn" onclick="GHQ.dgSubmit()">Submit for approval</button></div>';
-    else if (r.can) h += '<label class="ghq-lbl" style="margin-top:8px">Reason (needed only to send back)</label><input id="cv-note" class="ghq-input" placeholder="Reason">' +
+    if (ed) h += sigPad('sig-dg') + '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Close (draft saved)</button><button class="ghq-btn" onclick="GHQ.dgSubmit()">Submit for approval</button></div>';
+    else if (r.can) h += '<label class="ghq-lbl" style="margin-top:8px">Reason (needed only to send back)</label><input id="cv-note" class="ghq-input" placeholder="Reason">' + sigPad('sig-dg') +
       '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.dgAct(\'reject\')">Send back</button><button class="ghq-btn" onclick="GHQ.dgAct(\'approve\')">Approve</button></div><button class="ghq-btn ghost" style="margin-top:6px" onclick="GHQ.closeModal()">Close</button>';
     else h += '<button class="ghq-btn ghost" style="margin-top:8px" onclick="GHQ.closeModal()">Close</button>';
     modal(h);
@@ -2779,6 +2837,8 @@
       it.style.background = miss ? 'rgba(248,113,113,.12)' : ''; if (miss) { bad++; if (!first) first = it; }
     });
     if (bad) { toast('Fill reading and OK / NOT OK for ' + bad + ' more point' + (bad > 1 ? 's' : '')); if (first) first.scrollIntoView({ block: 'center' }); return; }
+    var sg = sigGet('sig-dg'); if (!sg && !confirm('You have not signed. Submit without signature?')) return;
+    d.sig = sg;
     if (!navigator.onLine) { toast('Internet required to submit — draft is saved'); return; }
     api('dg_submit', { no: dgCtx.no, d: d }).then(function (r) {
       if (!r.ok) throw new Error(r.error || 'error');
@@ -2788,8 +2848,10 @@
   function dgAct(act) {
     var note = ($('cv-note') || {}).value || '';
     if (act === 'reject' && !note.trim()) { toast('Enter the reason to send back'); return; }
+    var sg = act === 'approve' ? sigGet('sig-dg') : '';
+    if (act === 'approve' && !sg && !confirm('You have not signed. Approve without signature?')) return;
     toast('Please wait…');
-    api('dg_act', { no: dgCtx.no, act: act, note: note.trim() }).then(function (r) {
+    api('dg_act', { no: dgCtx.no, act: act, note: note.trim(), sig: sg }).then(function (r) {
       if (!r.ok) throw new Error(r.error || 'error');
       closeModal(); dgCtx = null;
       toast(r.status === 'Approved' ? '✔ Approved — final PDF created' : act === 'reject' ? 'Sent back to the Supervisor' : '✔ Approved — sent to PM / APM');
@@ -3446,11 +3508,11 @@
   window.GHQ = {
     saveReading: saveReading, login: login, logout: logout, syncNow: function () { lastErr = ''; sync().then(function () { toast(lastErr ? 'Sync error: ' + lastErr : feedersInfo.err ? 'Feeders list not loaded: ' + feedersInfo.err : '✔ Synced' + (feedersInfo.n ? ' · ' + feedersInfo.n + ' feeders' : '')); var b = $('bk-status'); if (b) renderBackup(); }); },
     monthlyReport: monthlyReport, addFeeders: addFeeders, checkServer: checkServer, renderEntries: renderEntries, saveUser: saveUser, editUser: editUser, removeUser: removeUser,
-    spSetMonth: spSetMonth, spIssueForm: spIssueForm, spIssueLookup: spIssueLookup, spCodeHint: spCodeHint, prNew: prNew, prForm: prForm, prSave: prSave, prFilter: prFilter, prKindF: prKindF, prSearch: prSearch, prExcel: prExcel, shChgSave: shChgSave, shChgDel: shChgDel, roMonth: roMonth, roPick: roPick, roTogglePdf: roTogglePdf, roTemplate: roTemplate, roUpload: roUpload, roUploadPdf: roUploadPdf, _parseRoster: parseRoster, _parseCsv: parseCsv, _clShow: clShow, _lastEvent: function () { return events[events.length - 1] || queue[queue.length - 1] || null; }, clSet: clSet, clAllOk: clAllOk, clSubmit: clSubmit, clView: clView, _ppmTest: function (rows, evs, items) { ppmRows = rows; ppmLog = {}; ppmLogId = {}; evs.forEach(apply); clItems = items; var out = {}; rows.forEach(function (e) { var ev = ppmEval(e); out[e.name] = { dates: ev.dates, wait: ev.wait, last: lastDone(e), next: ymdOf(nextDue(e)) }; }); return out; }, _astTest: function (items) { assets = { cats: ['Electrical', 'HVAC', 'Plumbing', 'Other'], items: items, canEdit: true }; renderAssets(); }, astScan: astScan, astImport: astImport, astFind: astFind, astForm: astForm, astSave: astSave, astShow: astShow, astOpen: astOpen, astSearch: astSearch, astLabel: astLabel, astLabels: astLabels, _repTest: function (t, st, en, cells, edit) { repExtra = {}; repCtx = { no: 'TEST', type: t, start: st, end: en, status: 'Pending Engineer', can: true, edit: !!edit, cells: cells }; rform(); }, repGen: repGen, repOpen: repOpen, repClose: repClose, repSave: repSave, repAct: repAct, repAddRow: repAddRow, repDl: repDl, repRegen: repRegen, dgStart: dgStart, dgStartSubmit: dgStartSubmit, dgOpen: dgOpen, dgSet: dgSet, dgSubmit: dgSubmit, dgAct: dgAct, _dgCalc: dgCalc, clAct: clAct, clEdit: clEdit, notifSetup: notifSetup, amcCat: amcCat, ctNew: ctNew, ctForm: ctForm, ctSave: ctSave, ctFilter: ctFilter, ctRender: ctRenderMaster, ctExcel: ctExcel, _ctSet: function (d) { ctData = d; renderAMCDashboard(); renderAMCMaster(); }, spSet: spSet, spItemForm: spItemForm, spItemSave: spItemSave, spTxnForm: spTxnForm, spTxnSave: spTxnSave, spExcel: spExcel, misSet: misSet, misExcel: misExcel, _spSet: function (a, b) { spItems = a; spLog = b || []; renderSp(); }, _misMonth: function (m) { misMonth = m; renderMis(); }, bdGo: bdGo, bdForm: bdForm, bdSave: bdSave, bdExcel: bdExcel, bdFilter: bdFilter, bdSearch: bdSearch, _bdSet: function (a) { bdCache = a; renderBd(); paintBdDash(); }, ptwGo: ptwGo, ptwSwitch: ptwSwitch, ptwSearch: ptwSearch, ptwForm: ptwForm, ptwSave: ptwSave, ptwClose: ptwClose, ptwReopen: ptwReopen, ptwSet: ptwSet, lotoForm: lotoForm, lotoSave: lotoSave, ptwExcel: ptwExcel, _ptwSet: function (a, b) { ptwCache = a; lotoCache = b; renderPtw(); }, amcPick: amcPick, amcUpload: amcUpload, amcAddForm: amcAddForm, amcAddSave: amcAddSave, amcExcel: amcExcel, _amcSet: function (l) { amcPpmCache = l; amcApply(); }, dlOpen: dlOpen, rdFix: rdFix, rdFixSave: rdFixSave, dlSetDate: dlSetDate, dlDraft: dlDraft, dlSubmit: dlSubmit, _dlSet: function (t) { dailyTpl = t; renderDlog(); }, mwForm: mwForm, mwSave: mwSave, mwDone: mwDone, mwDoneSave: mwDoneSave, mwExcel: mwExcel, mwExcelAll: mwExcelAll, _ops: renderOps, _ghqCards: renderGhqCards, ppmPdf: ppmPdf, ppmAdd: ppmAdd, ppmAddSubmit: ppmAddSubmit, ppmOpen: ppmOpen, ppmDone: ppmDone, closeModal: closeModal, backupNow: backupNow, downloadJSON: downloadJSON, downloadReadings: downloadReadings, restore: restore,
+    spSetMonth: spSetMonth, spIssueForm: spIssueForm, spIssueLookup: spIssueLookup, spCodeHint: spCodeHint, prNew: prNew, prForm: prForm, prSave: prSave, prFilter: prFilter, prKindF: prKindF, prSearch: prSearch, prExcel: prExcel, shChgSave: shChgSave, shChgDel: shChgDel, roMonth: roMonth, roPick: roPick, roTogglePdf: roTogglePdf, roTemplate: roTemplate, roUpload: roUpload, roUploadPdf: roUploadPdf, _parseRoster: parseRoster, _parseCsv: parseCsv, _clShow: clShow, _lastEvent: function () { return events[events.length - 1] || queue[queue.length - 1] || null; }, clSet: clSet, clAllOk: clAllOk, clSubmit: clSubmit, clView: clView, _ppmTest: function (rows, evs, items) { ppmRows = rows; ppmLog = {}; ppmLogId = {}; evs.forEach(apply); clItems = items; var out = {}; rows.forEach(function (e) { var ev = ppmEval(e); out[e.name] = { dates: ev.dates, wait: ev.wait, last: lastDone(e), next: ymdOf(nextDue(e)) }; }); return out; }, _astTest: function (items) { assets = { cats: ['Electrical', 'HVAC', 'Plumbing', 'Other'], items: items, canEdit: true }; renderAssets(); }, astScan: astScan, astImport: astImport, astFind: astFind, astForm: astForm, astSave: astSave, astShow: astShow, astOpen: astOpen, astSearch: astSearch, astLabel: astLabel, astLabels: astLabels, _repTest: function (t, st, en, cells, edit) { repExtra = {}; repCtx = { no: 'TEST', type: t, start: st, end: en, status: 'Pending Engineer', can: true, edit: !!edit, cells: cells }; rform(); }, repGen: repGen, repOpen: repOpen, repClose: repClose, repSave: repSave, repAct: repAct, repAddRow: repAddRow, repDl: repDl, repRegen: repRegen, dgStart: dgStart, dgStartSubmit: dgStartSubmit, dgOpen: dgOpen, dgSet: dgSet, dgSubmit: dgSubmit, dgAct: dgAct, _dgCalc: dgCalc, clAct: clAct, clEdit: clEdit, notifSetup: notifSetup, amcCat: amcCat, ctNew: ctNew, ctForm: ctForm, ctSave: ctSave, ctFilter: ctFilter, ctRender: ctRenderMaster, ctExcel: ctExcel, _ctSet: function (d) { ctData = d; renderAMCDashboard(); renderAMCMaster(); }, spSet: spSet, spItemForm: spItemForm, spItemSave: spItemSave, spTxnForm: spTxnForm, spTxnSave: spTxnSave, spExcel: spExcel, misSet: misSet, misExcel: misExcel, _spSet: function (a, b) { spItems = a; spLog = b || []; renderSp(); }, _misMonth: function (m) { misMonth = m; renderMis(); }, bdGo: bdGo, bdForm: bdForm, bdSave: bdSave, bdExcel: bdExcel, bdFilter: bdFilter, bdSearch: bdSearch, _bdSet: function (a) { bdCache = a; renderBd(); paintBdDash(); }, ptwGo: ptwGo, ptwSwitch: ptwSwitch, ptwSearch: ptwSearch, ptwForm: ptwForm, ptwSave: ptwSave, ptwClose: ptwClose, ptwReopen: ptwReopen, ptwSet: ptwSet, lotoForm: lotoForm, lotoSave: lotoSave, ptwExcel: ptwExcel, _ptwSet: function (a, b) { ptwCache = a; lotoCache = b; renderPtw(); }, amcPick: amcPick, amcUpload: amcUpload, amcAddForm: amcAddForm, amcAddSave: amcAddSave, amcExcel: amcExcel, _amcSet: function (l) { amcPpmCache = l; amcApply(); }, dlOpen: dlOpen, sigClear: sigClear, rdFix: rdFix, rdFixSave: rdFixSave, dlSetDate: dlSetDate, dlDraft: dlDraft, dlSubmit: dlSubmit, _dlSet: function (t) { dailyTpl = t; renderDlog(); }, mwForm: mwForm, mwSave: mwSave, mwDone: mwDone, mwDoneSave: mwDoneSave, mwExcel: mwExcel, mwExcelAll: mwExcelAll, _ops: renderOps, _ghqCards: renderGhqCards, ppmPdf: ppmPdf, ppmAdd: ppmAdd, ppmAddSubmit: ppmAddSubmit, ppmOpen: ppmOpen, ppmDone: ppmDone, closeModal: closeModal, backupNow: backupNow, downloadJSON: downloadJSON, downloadReadings: downloadReadings, restore: restore,
     _buildSheets: buildPanelSheets, _monthTasks: monthTasks, _state: function () { return { session: session, queue: queue.length, events: events.length }; }
   };
 
-  installBackNav(); paintTicketBadge(); setInterval(paintTicketBadge, 15000); injectDailyLog(); injectPtw(); injectBd(); injectPr(); injectSpares(); injectMis(); injectAmc(); injectPhotoFields(); injectReportBox(); checkUpdate(); window.__GHQ_BOOTED = true;
+  installBackNav(); try { paintPendDash(); } catch (e) {} paintTicketBadge(); setInterval(paintTicketBadge, 15000); injectDailyLog(); injectPtw(); injectBd(); injectPr(); injectSpares(); injectMis(); injectAmc(); injectPhotoFields(); injectReportBox(); checkUpdate(); window.__GHQ_BOOTED = true;
   idbOpen().then(qAll).then(function (q) {
     queue = q;
     if (NOT_CONFIGURED) { showLogin(''); return; }
