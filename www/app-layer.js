@@ -897,7 +897,7 @@
       if (it && it.id && canHold()) right += ' <button class="btn-gold-solid" onclick="GHQ.clView(\'' + esc(it.id) + '\')">View</button>';
       if (s.st === 'Approved' && it && it.url) right += ' <a href="' + esc(it.url) + '" target="_blank" rel="noopener" style="color:var(--gold-light);font-size:.75rem">PDF</a>';
       if (s.st === 'Rejected' && it && it.by === (session && session.name)) right += ' <button class="btn-gold-solid" onclick="GHQ.clEdit(\'' + esc(it.id) + '\')">Edit &amp; resubmit</button>';
-    } else if (st.open || canAdmin()) right = '<button class="btn-gold-solid" onclick="GHQ.dlOpen(\'' + sh.k + '\',\'' + kind + '\',\'' + st.date + '\')">' + (draft ? 'Continue draft' : 'Fill') + '</button>';
+    } else if (st.open || canAdmin() || dlRel[dlKey(st.date, sh.k, kind)]) right = '<button class="btn-gold-solid" onclick="GHQ.dlOpen(\'' + sh.k + '\',\'' + kind + '\',\'' + st.date + '\')">' + (draft ? 'Continue draft' : 'Fill') + '</button>';
     else right = '<span style="font-size:.75rem;color:' + (st.before ? 'var(--text-muted)' : '#f87171') + '">' + (st.before ? 'Opens at ' + sh.s : 'Not filled') + '</span>';
     return '<div class="op-item-foot" style="padding:6px 0;border-top:1px dashed rgba(212,175,55,.2)"><span style="font-size:.82rem;color:#e2e8f0">' + label + '</span><span style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end">' + right + '</span></div>' +
       (s && s.st === 'Rejected' && s.item && s.item.rem ? '<div class="ghq-note" style="color:#f87171">' + esc(s.item.rem) + '</div>' : '');
@@ -914,6 +914,7 @@
       h += '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">' + sh.k + ' shift</span>' + tag + '</div>' +
         '<div class="op-item-desc">' + sh.s + ' – ' + sh.e + ' · ' + esc(fmtDate(st.date, '')) + '</div>' + dlRow('Shift', sh, st) + dlRow('IT', sh, st) + '</div>';
     });
+    h += dlMissedHtml();
     el.innerHTML = h;
   }
   function dlOpen(shK, kind, date, opt) {
@@ -2302,7 +2303,7 @@
   function renderPPM() {
     var ms = $('cal-month-select'), ys = $('cal-year-select'); if (!ms || !ys) return;
     if (!ppmInit) { var n = new Date(); ms.value = String(n.getMonth()); ys.value = String(n.getFullYear()); selectedCalDay = n.getDate(); ppmInit = true; }
-    injectPpmAdd(); renderCalendar(); renderCatLists(); renderApprovals(); renderReports(); paintPpmDiag();
+    injectPpmAdd(); ppmReportBtn(); renderCalendar(); renderCatLists(); renderApprovals(); renderReports(); paintPpmDiag();
   }
   function paintPpmDiag() {                           // sheet vs app check, shown to Admin / Engineer / Supervisor
     var old = $('ppm-diag'); if (old) old.remove();
@@ -2655,11 +2656,12 @@
     repItems.forEach(function (x) { if (x.can) rows.push({ t: x.type, no: x.no, n: x.type + ' ' + fmtDate(x.start, x.start), d: x.start, by: '', st: x.status, go: "GHQ.repOpen('" + x.no + "')" }); });
     sec.innerHTML = '<div class="section-title"><span>Pending Approvals</span><span style="color:' + (rows.length ? '#fbbf24' : '#34d399') + '">' + rows.length + ' for you</span></div>' +
       (rows.length ? rows.slice(0, 8).map(function (r) {
-        return '<div class="task-card" onclick="' + esc(r.go) + '" style="background:var(--card-bg);border-radius:10px;padding:10px 12px;border:1px solid var(--border-gold);margin-bottom:8px;cursor:pointer"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:.84rem">' + esc(r.n) + '</b><span style="font-size:.68rem;color:var(--gold-light);white-space:nowrap">' + esc(r.st.replace('Pending ', 'Waiting: ')) + '</span></div><div style="font-size:.72rem;color:var(--text-muted)">' + esc(r.t) + ' · ' + esc(r.no) + (r.d ? ' · ' + esc(fmtDate(r.d, r.d)) : '') + (r.by ? ' · by ' + esc(r.by) : '') + '</div></div>';
+        return '<div class="task-card" onclick="' + esc(r.go) + '" style="background:var(--card-bg);border-radius:10px;padding:10px 12px;border:1px solid var(--border-gold);margin-bottom:8px;cursor:pointer"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:.84rem">' + esc(r.n) + '</b><span style="font-size:.68rem;color:var(--gold-light);white-space:nowrap">' + esc(r.st.replace('Pending ', 'Waiting: ')) + '</span></div><div style="font-size:.72rem;color:var(--text-muted)">' + esc(r.t) + ' · ' + esc(r.no) + (r.d ? ' · ' + esc(fmtDate(r.d, r.d)) : '') + (r.by ? ' · by ' + esc(r.by) : '') + '</div>' + notesHtml(r.no) + '</div>';
       }).join('') + (rows.length > 8 ? '<div class="ghq-note">+ ' + (rows.length - 8) + ' more — tap the bell</div>' : '') : '<div class="ghq-note" style="color:#34d399">Nothing is waiting for your approval ✔</div>');
   }
   function updateBell() {
     try { paintPendDash(); } catch (e) {}
+    try { paintLateDash(); lateScan(); } catch (e) {}
     var b = document.querySelector('.action-btn .fa-bell'); b = b && b.parentNode; if (!b) return;
     var c = clItems.filter(function (r) { return r.can; }).length + dgItems.filter(function (r) { return r.can; }).length + repItems.filter(function (r) { return r.can; }).length, bd = b.querySelector('.ghq-badge');
     if (!b._ghq) { b._ghq = 1; b.style.position = 'relative'; b.setAttribute('onclick', ''); b.onclick = function () { if (!clItems.some(function (r) { return r.can; }) && dgItems.some(function (r) { return r.can; })) { openModule('screen-dg'); return; } if (!clItems.some(function (r) { return r.can; }) && repItems.some(function (r) { return r.can; })) { openModule('screen-reports'); return; } openModule('screen-ppm'); setTimeout(function () { var a = $('ppm-approvals'); if (a) a.scrollIntoView({ behavior: 'smooth' }); }, 150); }; }
@@ -2668,6 +2670,7 @@
   }
   function pullChecklists() {
     if (LOCAL || !session) return Promise.resolve();
+    pullNotes(); pullRel();
     return api('cl_list').then(function (r) {
       if (!r || !r.ok || !Array.isArray(r.list)) return;
       clItems = r.list; LS.set('ghq_cl_items', clItems);
@@ -3505,14 +3508,159 @@
   }
 
   /* ---------- public API + boot ---------- */
+  /* ================= PPM Report (done / pending / overdue) ================= */
+  var ppmRepM = null;
+  function ppmReportBtn() {
+    var scr = $('screen-ppm'), hdr = scr && scr.querySelector('.op-screen-header'); if (!hdr || $('ppm-rep-btn')) return;
+    var b = document.createElement('button'); b.id = 'ppm-rep-btn'; b.className = 'btn-gold-solid'; b.style.cssText = 'margin-left:auto;font-size:.72rem;padding:5px 10px'; b.textContent = '📊 PPM Report'; b.onclick = function () { ppmReport(); };
+    hdr.appendChild(b);
+  }
+  function ppmReport(y, mo) {
+    var n = new Date(); if (y == null) { y = ppmRepM ? ppmRepM.y : n.getFullYear(); mo = ppmRepM ? ppmRepM.m : n.getMonth(); }
+    ppmRepM = { y: y, m: mo };
+    var today = parseYmd(ymdOf(n)), M = monthTasks(y, mo), CATS = { elec: 'Electrical', hvac: 'HVAC', plumb: 'Plumbing' }, by = {}, tot = { done: 0, pend: 0, over: 0, wait: 0 }, overL = [];
+    Object.keys(CATS).forEach(function (c) { by[c] = { done: 0, pend: 0, over: 0, wait: 0 }; });
+    Object.keys(M).forEach(function (day) {
+      M[day].forEach(function (t) {
+        var c = by[t.e.cat] || (by[t.e.cat] = { done: 0, pend: 0, over: 0, wait: 0 }), d = new Date(y, mo, +day, 12), k = t.kind === 'done' ? 'done' : t.kind === 'wait' ? 'wait' : d < today ? 'over' : 'pend';
+        c[k]++; tot[k]++;
+        if (k === 'over' || k === 'wait') overL.push({ e: t.e, d: d, k: k });
+      });
+    });
+    var allOver = 0; ppmRows.forEach(function (e) { var ev = ppmEval(e); if (!ev.wait && nextDue(e) < today) allOver++; });
+    var mn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    var sel = '<select class="ghq-input" onchange="GHQ.ppmReport(+this.value.split(\'-\')[0],+this.value.split(\'-\')[1])">';
+    for (var i = 0; i < 12; i++) { var dd = new Date(n.getFullYear(), n.getMonth() - i, 1); sel += '<option value="' + dd.getFullYear() + '-' + dd.getMonth() + '"' + (dd.getFullYear() === y && dd.getMonth() === mo ? ' selected' : '') + '>' + mn[dd.getMonth()] + ' ' + dd.getFullYear() + '</option>'; }
+    sel += '</select>';
+    var tile = function (l, v, c) { return '<div style="flex:1;min-width:70px;text-align:center;border:1px solid var(--border-gold);border-radius:10px;padding:8px 4px"><div style="font-size:1.3rem;font-weight:800;color:' + c + '">' + v + '</div><div style="font-size:.68rem;color:var(--text-muted)">' + l + '</div></div>'; };
+    var h = '<h3 class="ghq-h3">PPM Report</h3>' + sel + '<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">' + tile('Total', tot.done + tot.pend + tot.over + tot.wait, '#e2e8f0') + tile('Done', tot.done, '#34d399') + tile('Pending', tot.pend, 'var(--gold-light)') + tile('Overdue', tot.over, '#f87171') + (tot.wait ? tile('Waiting approval', tot.wait, '#fbbf24') : '') + '</div>';
+    h += '<div class="ghq-note" style="margin-top:8px">All overdue PPM till today (all months): <b style="color:#f87171">' + allOver + '</b></div>';
+    h += '<div class="sub-section-header" style="margin-top:8px">By category</div>';
+    Object.keys(by).forEach(function (c) { var o = by[c]; if (!(o.done + o.pend + o.over + o.wait)) return; h += '<div style="display:flex;justify-content:space-between;font-size:.8rem;padding:4px 0;border-bottom:1px dashed rgba(212,175,55,.2)"><span>' + esc(CATS[c] || c) + '</span><span><span style="color:#34d399">' + o.done + ' done</span> · <span style="color:var(--gold-light)">' + o.pend + ' pending</span> · <span style="color:#f87171">' + o.over + ' overdue</span>' + (o.wait ? ' · <span style="color:#fbbf24">' + o.wait + ' waiting</span>' : '') + '</span></div>'; });
+    if (overL.length) {
+      h += '<div class="sub-section-header" style="margin-top:8px">Overdue / waiting this month</div>';
+      overL.sort(function (a, b) { return a.d - b.d; }).slice(0, 40).forEach(function (x) { var dd = Math.round((today - x.d) / 864e5); h += '<div style="font-size:.78rem;padding:4px 0;border-bottom:1px dashed rgba(212,175,55,.2)">' + esc(x.e.name) + (x.e.tag ? ' [' + esc(x.e.tag) + ']' : '') + ' <span style="color:' + (x.k === 'over' ? '#f87171' : '#fbbf24') + '">' + (x.k === 'over' ? 'Overdue ' + dd + ' d' : 'Waiting approval') + '</span> <span style="color:var(--text-muted)">· ' + esc(fmtDate(ymdOf(x.d), '')) + ' · ' + esc(x.e.freq) + '</span></div>'; });
+    }
+    h += '<button class="ghq-btn ghost" style="margin-top:10px" onclick="GHQ.closeModal()">Close</button>';
+    modal(h);
+  }
+
+  /* ================= Daily Log: Admin / RIL release of a missed checklist ================= */
+  var dlRel = LS.get('ghq_dl_rel', {});
+  function pullRel() {
+    if (LOCAL || !session) return Promise.resolve();
+    return api('dl_rel_list').then(function (r) {
+      if (!r || !r.ok || !Array.isArray(r.rel)) return;
+      dlRel = {}; r.rel.forEach(function (x) { dlRel[dlKey(x.date, x.shift, x.kind)] = x.by; }); LS.set('ghq_dl_rel', dlRel);
+      var sc = $('screen-dlog'); if (sc && sc.classList.contains('active')) renderDlog();
+    }).catch(function () {});
+  }
+  function dlEnded(sh, date) {                        // has this shift (that started on `date`) already finished?
+    var d = parseYmd(date), s = hm(sh.s), e = hm(sh.e), end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (e <= s ? 1 : 0), Math.floor(e / 60), e % 60);
+    return end <= new Date();
+  }
+  function dlMissed() {                               // last 7 days, finished shifts with nothing filled
+    var out = [], n = new Date();
+    for (var i = 0; i < 7; i++) {
+      var date = ymdOf(new Date(n.getTime() - i * 864e5));
+      SHIFTS.slice().reverse().forEach(function (sh) { if (!dlEnded(sh, date)) return; ['Shift', 'IT'].forEach(function (kind) { if (!dlStatus(kind, sh.k, date)) out.push({ sh: sh, kind: kind, date: date, rel: dlRel[dlKey(date, sh.k, kind)] || '' }); }); });
+    }
+    return out;
+  }
+  function dlMissedHtml() {
+    var L = dlMissed(), adm = canAdmin(); if (!adm) L = L.filter(function (x) { return x.rel; });
+    if (!L.length) return '';
+    var h = '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">' + (adm ? 'Missed checklists' : 'Released for you') + '</span><span style="font-size:.72rem;color:#f87171">' + L.length + '</span></div>';
+    if (adm) h += '<div class="ghq-note" style="margin:0 0 4px">Last 7 days — not filled. Tap Release so staff can fill it for that same date.</div>';
+    L.slice(0, 14).forEach(function (x) {
+      var lab = (x.kind === 'IT' ? 'IT Room Temp' : 'Checklist') + ' · ' + x.sh.k + ' · ' + fmtDate(x.date, '');
+      h += '<div class="op-item-foot" style="padding:6px 0;border-top:1px dashed rgba(212,175,55,.2)"><span style="font-size:.8rem;color:#e2e8f0">' + esc(lab) + '</span><span>' +
+        (x.rel ? '<span style="font-size:.7rem;color:#34d399">Released ✔</span> <button class="btn-gold-solid" onclick="GHQ.dlOpen(\'' + x.sh.k + '\',\'' + x.kind + '\',\'' + x.date + '\')">Fill</button>'
+          : '<button class="btn-gold-solid" onclick="GHQ.dlRelease(\'' + x.sh.k + '\',\'' + x.kind + '\',\'' + x.date + '\')">Release</button>') + '</span></div>';
+    });
+    return h + '</div>';
+  }
+  function dlRelease(sh, kind, date) {
+    if (!navigator.onLine) { toast('Internet required'); return; }
+    api('dl_release', { shift: sh, kind: kind, date: date }).then(function (r) {
+      if (!r.ok) throw new Error(r.error || 'error');
+      dlRel[dlKey(date, sh, kind)] = session.name; LS.set('ghq_dl_rel', dlRel); toast('✔ Released — staff can fill it for ' + fmtDate(date, '')); renderDlog();
+    }).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
+  }
+
+  /* ================= Approvals pending 3 h+: alarm to Admin / RIL, their comment reaches the approver ================= */
+  var apNotes = LS.get('ghq_notes', []), LATE_MS = 3 * 36e5;
+  function pullNotes() {
+    if (LOCAL || !session) return Promise.resolve();
+    return api('notes_list').then(function (r) {
+      if (!r || !r.ok || !Array.isArray(r.notes)) return;
+      apNotes = r.notes; LS.set('ghq_notes', apNotes); updateBell();
+    }).catch(function () {});
+  }
+  function sinceMs(s) { var m = /^(\d+)-(\d+)-(\d+)[ T](\d+):(\d+)/.exec(String(s || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0; }
+  function pendAll() {                                // every approval still waiting, with its age
+    var out = [], now = Date.now();
+    function add(t, x, ref, n, can) { var ms = sinceMs(x.since); out.push({ t: t, no: ref, n: n, st: x.status, by: x.by || '', can: can, age: ms ? now - ms : 0, go: t === 'DG Load Trial' ? "GHQ.dgOpen('" + x.no + "')" : t.indexOf('Report') >= 0 || /^(DSR|WSR|MSR)/i.test(ref) ? "GHQ.repOpen('" + x.no + "')" : "GHQ.clView('" + x.id + "')" }); }
+    clItems.forEach(function (x) { if (['Pending Supervisor', 'Pending Engineer', 'Pending PM/APM'].indexOf(x.status) >= 0) add(/^JWC-GHQ-(DL|IT)/.test(x.no) ? 'Daily Log' : 'PPM Checklist', x, x.no, x.eq + (x.tag ? ' [' + x.tag + ']' : ''), x.can); });
+    dgItems.forEach(function (x) { if (['Pending Engineer', 'Pending PM/APM'].indexOf(x.status) >= 0) add('DG Load Trial', x, x.no, x.dg || '', x.can); });
+    repItems.forEach(function (x) { if (['Pending Engineer', 'Pending PM/APM'].indexOf(x.status) >= 0) add(x.type + ' Report', x, x.no, x.type + ' ' + fmtDate(x.start, x.start), x.can); });
+    return out;
+  }
+  function notesOf(no) { return apNotes.filter(function (n) { return n.ref === no; }); }
+  function notesHtml(no) {
+    return notesOf(no).slice(-2).map(function (n) { return '<div style="font-size:.72rem;color:#fbbf24;margin-top:3px">💬 ' + esc(n.by) + ': ' + esc(n.text) + '</div>'; }).join('');
+  }
+  function lateList() { return pendAll().filter(function (r) { return r.age >= LATE_MS; }); }
+  function lateScan() {                               // Admin / RIL: alarm once for every approval that crosses 3 hours; everybody: new comment on my pending items
+    if (!session) return;
+    var seen = LS.get('ghq_late_seen', {}), fresh = [];
+    if (canAdmin()) lateList().forEach(function (r) { var k = r.no + '|' + r.st; if (!seen[k]) { seen[k] = 1; fresh.push(r); } });
+    pendAll().forEach(function (r) { if (!r.can) return; var c = notesOf(r.no).length, k = 'n|' + r.no; if (c && seen[k] !== c) { var first = seen[k] === undefined && !LS.get('ghq_late_init', 0); seen[k] = c; if (!first) { var nt = notesOf(r.no).pop(); toast('💬 ' + nt.by + ': ' + nt.text); pushNotify('Comment on ' + r.no, nt.by + ': ' + nt.text, 104); } } });
+    LS.set('ghq_late_init', 1); LS.set('ghq_late_seen', seen);
+    if (fresh.length) {
+      try { var ac = new (window.AudioContext || window.webkitAudioContext)(), o = ac.createOscillator(); o.frequency.value = 880; o.connect(ac.destination); o.start(); setTimeout(function () { try { o.stop(); } catch (e) {} }, 600); } catch (e) {}
+      pushNotify('⏰ Approval pending 3 h+', fresh.length + ' approval' + (fresh.length > 1 ? 's are' : ' is') + ' waiting more than 3 hours', 103);
+      lateAlarm();
+    }
+  }
+  function lateAlarm() {
+    var L = lateList(); if (!L.length) return;
+    var h = '<h3 class="ghq-h3" style="color:#f87171">⏰ Approvals pending 3 h+</h3>';
+    L.slice(0, 15).forEach(function (r) { h += lateRow(r); });
+    modal(h + '<button class="ghq-btn ghost" style="margin-top:8px" onclick="GHQ.closeModal()">Close</button>');
+  }
+  function lateRow(r) {
+    var hrs = Math.floor(r.age / 36e5);
+    return '<div style="border-bottom:1px dashed rgba(212,175,55,.25);padding:6px 0"><div style="font-size:.82rem"><b>' + esc(r.n) + '</b> <span style="color:var(--text-muted)">' + esc(r.t) + ' · ' + esc(r.no) + '</span></div>' +
+      '<div style="font-size:.74rem;color:#f87171">Waiting ' + hrs + ' h for ' + esc(clWaiting(r.st)) + (r.by ? ' · by ' + esc(r.by) : '') + '</div>' + notesHtml(r.no) +
+      '<div style="margin-top:4px"><button class="btn-gold-solid" onclick="GHQ.apNote(\'' + esc(r.no) + '\',\'' + esc(r.t) + '\')">Comment</button></div></div>';
+  }
+  function apNote(no, type) {
+    modal('<h3 class="ghq-h3">Comment on ' + esc(no) + '</h3><div class="ghq-note">The person who has to approve will see this comment.</div>' + notesHtml(no) +
+      '<textarea id="ap-txt" class="ghq-input" rows="3" maxlength="500" placeholder="e.g. Please approve today"></textarea><div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" onclick="GHQ.apNoteSave(\'' + esc(no) + '\',\'' + esc(type) + '\')">Send</button></div>');
+  }
+  function apNoteSave(no, type) {
+    var t = (($('ap-txt') || {}).value || '').trim(); if (!t) { toast('Enter the comment'); return; }
+    if (!navigator.onLine) { toast('Internet required'); return; }
+    api('note_add', { ref: no, type: type, text: t }).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); closeModal(); toast('✔ Comment sent'); return pullNotes(); }).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
+  }
+  function paintLateDash() {                          // Admin / RIL dashboard card
+    var bdSec = $('bd-dash'), old = $('late-dash'); if (old) old.remove();
+    if (!bdSec || !session || !canAdmin()) return;
+    var L = lateList(); if (!L.length) return;
+    var sec = document.createElement('div'); sec.id = 'late-dash'; sec.className = bdSec.className;
+    sec.innerHTML = '<div class="section-title"><span style="color:#f87171">⏰ Pending 3 h+</span><span style="color:#f87171">' + L.length + '</span></div>' + L.slice(0, 6).map(lateRow).join('') + (L.length > 6 ? '<div class="ghq-note">+ ' + (L.length - 6) + ' more</div>' : '');
+    var pd = $('pend-dash'); (pd || bdSec).parentNode.insertBefore(sec, pd || bdSec);
+  }
   window.GHQ = {
+    _late: function () { paintLateDash(); lateScan(); }, _pend: function () { try { return [canAdmin(), pendAll(), lateList().length, !!$('bd-dash')]; } catch (e) { return String(e); } }, ppmReport: ppmReport, dlRelease: dlRelease, apNote: apNote, apNoteSave: apNoteSave,
     saveReading: saveReading, login: login, logout: logout, syncNow: function () { lastErr = ''; sync().then(function () { toast(lastErr ? 'Sync error: ' + lastErr : feedersInfo.err ? 'Feeders list not loaded: ' + feedersInfo.err : '✔ Synced' + (feedersInfo.n ? ' · ' + feedersInfo.n + ' feeders' : '')); var b = $('bk-status'); if (b) renderBackup(); }); },
     monthlyReport: monthlyReport, addFeeders: addFeeders, checkServer: checkServer, renderEntries: renderEntries, saveUser: saveUser, editUser: editUser, removeUser: removeUser,
     spSetMonth: spSetMonth, spIssueForm: spIssueForm, spIssueLookup: spIssueLookup, spCodeHint: spCodeHint, prNew: prNew, prForm: prForm, prSave: prSave, prFilter: prFilter, prKindF: prKindF, prSearch: prSearch, prExcel: prExcel, shChgSave: shChgSave, shChgDel: shChgDel, roMonth: roMonth, roPick: roPick, roTogglePdf: roTogglePdf, roTemplate: roTemplate, roUpload: roUpload, roUploadPdf: roUploadPdf, _parseRoster: parseRoster, _parseCsv: parseCsv, _clShow: clShow, _lastEvent: function () { return events[events.length - 1] || queue[queue.length - 1] || null; }, clSet: clSet, clAllOk: clAllOk, clSubmit: clSubmit, clView: clView, _ppmTest: function (rows, evs, items) { ppmRows = rows; ppmLog = {}; ppmLogId = {}; evs.forEach(apply); clItems = items; var out = {}; rows.forEach(function (e) { var ev = ppmEval(e); out[e.name] = { dates: ev.dates, wait: ev.wait, last: lastDone(e), next: ymdOf(nextDue(e)) }; }); return out; }, _astTest: function (items) { assets = { cats: ['Electrical', 'HVAC', 'Plumbing', 'Other'], items: items, canEdit: true }; renderAssets(); }, astScan: astScan, astImport: astImport, astFind: astFind, astForm: astForm, astSave: astSave, astShow: astShow, astOpen: astOpen, astSearch: astSearch, astLabel: astLabel, astLabels: astLabels, _repTest: function (t, st, en, cells, edit) { repExtra = {}; repCtx = { no: 'TEST', type: t, start: st, end: en, status: 'Pending Engineer', can: true, edit: !!edit, cells: cells }; rform(); }, repGen: repGen, repOpen: repOpen, repClose: repClose, repSave: repSave, repAct: repAct, repAddRow: repAddRow, repDl: repDl, repRegen: repRegen, dgStart: dgStart, dgStartSubmit: dgStartSubmit, dgOpen: dgOpen, dgSet: dgSet, dgSubmit: dgSubmit, dgAct: dgAct, _dgCalc: dgCalc, clAct: clAct, clEdit: clEdit, notifSetup: notifSetup, amcCat: amcCat, ctNew: ctNew, ctForm: ctForm, ctSave: ctSave, ctFilter: ctFilter, ctRender: ctRenderMaster, ctExcel: ctExcel, _ctSet: function (d) { ctData = d; renderAMCDashboard(); renderAMCMaster(); }, spSet: spSet, spItemForm: spItemForm, spItemSave: spItemSave, spTxnForm: spTxnForm, spTxnSave: spTxnSave, spExcel: spExcel, misSet: misSet, misExcel: misExcel, _spSet: function (a, b) { spItems = a; spLog = b || []; renderSp(); }, _misMonth: function (m) { misMonth = m; renderMis(); }, bdGo: bdGo, bdForm: bdForm, bdSave: bdSave, bdExcel: bdExcel, bdFilter: bdFilter, bdSearch: bdSearch, _bdSet: function (a) { bdCache = a; renderBd(); paintBdDash(); }, ptwGo: ptwGo, ptwSwitch: ptwSwitch, ptwSearch: ptwSearch, ptwForm: ptwForm, ptwSave: ptwSave, ptwClose: ptwClose, ptwReopen: ptwReopen, ptwSet: ptwSet, lotoForm: lotoForm, lotoSave: lotoSave, ptwExcel: ptwExcel, _ptwSet: function (a, b) { ptwCache = a; lotoCache = b; renderPtw(); }, amcPick: amcPick, amcUpload: amcUpload, amcAddForm: amcAddForm, amcAddSave: amcAddSave, amcExcel: amcExcel, _amcSet: function (l) { amcPpmCache = l; amcApply(); }, dlOpen: dlOpen, sigClear: sigClear, rdFix: rdFix, rdFixSave: rdFixSave, dlSetDate: dlSetDate, dlDraft: dlDraft, dlSubmit: dlSubmit, _dlSet: function (t) { dailyTpl = t; renderDlog(); }, mwForm: mwForm, mwSave: mwSave, mwDone: mwDone, mwDoneSave: mwDoneSave, mwExcel: mwExcel, mwExcelAll: mwExcelAll, _ops: renderOps, _ghqCards: renderGhqCards, ppmPdf: ppmPdf, ppmAdd: ppmAdd, ppmAddSubmit: ppmAddSubmit, ppmOpen: ppmOpen, ppmDone: ppmDone, closeModal: closeModal, backupNow: backupNow, downloadJSON: downloadJSON, downloadReadings: downloadReadings, restore: restore,
     _buildSheets: buildPanelSheets, _monthTasks: monthTasks, _state: function () { return { session: session, queue: queue.length, events: events.length }; }
   };
 
-  installBackNav(); try { paintPendDash(); } catch (e) {} paintTicketBadge(); setInterval(paintTicketBadge, 15000); injectDailyLog(); injectPtw(); injectBd(); injectPr(); injectSpares(); injectMis(); injectAmc(); injectPhotoFields(); injectReportBox(); checkUpdate(); window.__GHQ_BOOTED = true;
+  installBackNav(); try { paintPendDash(); } catch (e) {} try { paintLateDash(); lateScan(); } catch (e) {} paintTicketBadge(); setInterval(paintTicketBadge, 15000); injectDailyLog(); injectPtw(); injectBd(); injectPr(); injectSpares(); injectMis(); injectAmc(); injectPhotoFields(); injectReportBox(); checkUpdate(); window.__GHQ_BOOTED = true;
   idbOpen().then(qAll).then(function (q) {
     queue = q;
     if (NOT_CONFIGURED) { showLogin(''); return; }
