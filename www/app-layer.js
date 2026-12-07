@@ -1387,6 +1387,7 @@
       if (id === 'screen-sp') { renderSp(); spBusy = true; spPull().then(function () { spBusy = false; renderSp(); }); }
       if (id === 'screen-mis') { renderMis(); Promise.all([bdPull(), ptwPull(), spPull(), Promise.resolve().then(function () { return LOCAL ? 0 : pullAll(); }).catch(function () {})]).then(renderMis, renderMis); }
       if (id === 'screen-pr') { renderPr(); prBusy = true; prPull().then(function () { prBusy = false; renderPr(); }); }
+      if (id === 'screen-apr') { renderApr(); aprPull().then(renderApr); }
       if (id === 'screen-ho') { renderHo(); hoPull(); }
       if (id === 'screen-bd') { renderBd(); bdBusy = true; bdPull().then(function () { bdBusy = false; renderBd(); }); }
       if (id === 'screen-ptw') { renderPtw(); ptwBusy = true; ptwPull().then(function () { ptwBusy = false; renderPtw(); }); }
@@ -1734,8 +1735,15 @@
     if (!loc) { alert('Please enter Location / Floor!'); return; }
     if (!desc) { alert('Please enter Detailed Problem Description!'); return; }
     var now = new Date();
-    var id = 'T-' + ('0' + now.getDate()).slice(-2) + ('0' + (now.getMonth() + 1)).slice(-2) + '-' + Math.random().toString(36).slice(2, 5).toUpperCase();
-    var tech = $('new-t-tech').value;
+    var tech = $('new-t-tech').value, yy = String(now.getFullYear()).slice(2);
+    function localNext() {                                    // offline: next number after the highest one this phone knows
+      var re = new RegExp('^JWC-GHQ-ET' + yy + '_(\\d+)$', 'i'), mx = 0, all = (ticketDatabase || []).map(function (t) { return t.id; }).concat((sheetTickets || []).map(function (t) { return t.id; }), queue.map(function (e) { return e.d && e.d.ticket && e.d.ticket.id; }), events.map(function (e) { return e.d && e.d.ticket && e.d.ticket.id; }));
+      all.forEach(function (i) { var m = re.exec(String(i || '')); if (m && +m[1] > mx) mx = +m[1]; });
+      return 'JWC-GHQ-ET' + yy + '_' + (mx + 1 < 10 ? '0' : '') + (mx + 1);
+    }
+    var getId = (!LOCAL && navigator.onLine) ? api('ticket_next').then(function (r) { return r && r.ok && r.id ? r.id : localNext(); }).catch(localNext) : Promise.resolve(localNext());
+    getId.then(function (id) { sendTicket(id); });
+    function sendTicket(id) {
     var ticket = {
       id: id, title: title, dept: $('new-t-dept').value, tag: $('new-t-tag').value.trim() || 'N/A', loc: loc, priority: $('new-t-priority').value,
       status: 'open', date: now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
@@ -1745,6 +1753,7 @@
     commit('ticket.create', { ticket: ticket }).then(function () {
       closeNewTicketModal(); toast('✔ Ticket ' + id + ' → ' + tech);
     });
+    }
   };
 
   window.executeCloseCurrentTicket = function () {
@@ -2184,6 +2193,7 @@
     ensureScreens(); injectMenus(); injectPr(); paintPrMenu(); injectReportBox(); injectFeederBox();
     document.querySelectorAll('.btn-excel-gen[onclick*="exportTicketsToExcel"]').forEach(function (b) { b.style.display = canDownload() ? '' : 'none'; });
     rebuild(); updatePill(); injectPpmAdd();
+    try { injectHo(); hoMenu(); paintHoDash(); injectApr(); } catch (e) {}
     var NP = natNotify(); if (NP) { try { NP.ask().catch(function () {}); } catch (e) {} notifyCfg(null); }
     navStack = ['screen-dashboard'];
     openModule('screen-dashboard');
@@ -3686,7 +3696,7 @@
       hoCache.forEach(function (x) { if (x.status === 'Handed over' && x.by !== session.name && !seen[x.id]) { seen[x.id] = 1; if (!first) n++; } });
       LS.set('ghq_ho_seen', seen);
       if (n) { toast('🔔 Handover waiting — please read and sign'); pushNotify('Handover & Takeover', 'Previous shift has written a handover for you', 105); }
-      hoMenu(); try { paintHoDash(); } catch (e) {} var sc = $('screen-ho'); if (sc && sc.classList.contains('active')) renderHo();
+      hoMenu(); try { paintHoDash(); injectApr(); } catch (e) {} var sc = $('screen-ho'); if (sc && sc.classList.contains('active')) renderHo();
     }).catch(function () {});
   }
   function injectHo() {
@@ -3765,7 +3775,49 @@
     sec.innerHTML = '<div class="section-title"><span>Handover &amp; Takeover</span><span style="color:' + (wait.length ? '#fbbf24' : '#34d399') + '">' + (wait.length ? wait.length + ' waiting' : 'all taken over') + '</span></div>' + h;
     bdSec.parentNode.insertBefore(sec, bdSec);
   }
+  /* ================= Approval Report (Admin / RIL only): who has which approval pending ================= */
+  var aprUsers = LS.get('ghq_apr_users', { supervisor: [], engineer: [], pm: [] });
+  function injectApr() {
+    if (!session || !canAdmin()) { Array.prototype.forEach.call(document.querySelectorAll('#menu-apr'), function (n) { n.remove(); }); return; }
+    if (!$('screen-apr')) {
+      var anchor = $('screen-ho') || $('screen-bd') || $('screen-dlog'); if (!anchor) return;
+      anchor.insertAdjacentHTML('afterend', '<section class="screen-view" id="screen-apr"><div class="op-screen-header"><button class="op-back-btn" onclick="openModule(\'screen-dashboard\')"><i class="fa-solid fa-arrow-left"></i> Dashboard</button><div class="op-title-area" style="text-align:right"><h2>Approval Report</h2><p>Who has what pending</p></div></div><div id="apr-body" style="padding:0 0 80px"></div></section>');
+    }
+    if (!$('menu-apr')) {
+      var ref = null; Array.prototype.forEach.call(document.querySelectorAll('.menu-item'), function (el) { if (/Handover/i.test(el.textContent)) ref = el; });
+      var html = '<div class="menu-item" id="menu-apr" onclick="openModule(\'screen-apr\')"><i class="fa-solid fa-list-check"></i><span>Approval Report</span></div>';
+      if (ref) ref.insertAdjacentHTML('afterend', html); else { var m = document.querySelector('.sidebar-menu'); if (m) m.insertAdjacentHTML('beforeend', html); }
+    }
+  }
+  function aprPull() {
+    var P = [pullChecklists, pullDg, pullRep].map(function (f) { try { return typeof f === 'function' ? Promise.resolve(f()).catch(function () {}) : Promise.resolve(); } catch (e) { return Promise.resolve(); } });
+    if (!LOCAL) P.push(api('apr_users').then(function (r) { if (r && r.ok) { aprUsers = r.users; LS.set('ghq_apr_users', aprUsers); } }).catch(function () {}));
+    return Promise.all(P);
+  }
+  function renderApr() {
+    var el = $('apr-body'); if (!el) return;
+    if (!canAdmin()) { el.innerHTML = '<div class="ghq-note">Only Admin / RIL can see this report.</div>'; return; }
+    var L = pendAll().sort(function (a, b) { return b.age - a.age; }), late = L.filter(function (r) { return r.age >= LATE_MS; }).length;
+    var STG = [['Pending Supervisor', 'Supervisor', 'supervisor'], ['Pending Engineer', 'Engineer', 'engineer'], ['Pending PM/APM', 'PM / APM', 'pm']];
+    var tile = function (l, v, c) { return '<div style="flex:1;min-width:70px;text-align:center;border:1px solid var(--border-gold);border-radius:10px;padding:8px 4px"><div style="font-size:1.3rem;font-weight:800;color:' + c + '">' + v + '</div><div style="font-size:.66rem;color:var(--text-muted)">' + l + '</div></div>'; };
+    var h = '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' + tile('Total pending', L.length, '#e2e8f0') + tile('Pending 3 h+', late, late ? '#f87171' : '#34d399') + STG.map(function (g) { return tile(g[1], L.filter(function (r) { return r.st === g[0]; }).length, 'var(--gold-light)'); }).join('') + '</div>';
+    h += '<button class="ghq-btn ghost" style="margin-bottom:8px" onclick="GHQ.aprRefresh()">↻ Refresh</button>';
+    STG.forEach(function (g) {
+      var rows = L.filter(function (r) { return r.st === g[0]; }), names = (aprUsers && aprUsers[g[2]]) || [];
+      h += '<div class="section-title"><span>Waiting for ' + g[1] + '</span><span style="color:' + (rows.length ? '#fbbf24' : '#34d399') + '">' + rows.length + '</span></div>' + (names.length ? '<div class="ghq-note" style="margin:0 0 4px">' + names.map(esc).join(', ') + '</div>' : '');
+      if (!rows.length) { h += '<div class="ghq-note">Nothing pending ✔</div>'; return; }
+      rows.forEach(function (r) {
+        var hrs = r.age ? (r.age >= 36e5 * 24 ? Math.floor(r.age / 864e5) + ' d ' + Math.floor(r.age % 864e5 / 36e5) + ' h' : Math.floor(r.age / 36e5) + ' h ' + Math.floor(r.age % 36e5 / 6e4) + ' m') : '—';
+        h += '<div class="op-item-card" onclick="' + r.go + '" style="cursor:pointer"><div class="op-item-top"><span class="tag-badge tag-pm">' + esc(r.t) + '</span><span style="font-size:.74rem;color:' + (r.age >= LATE_MS ? '#f87171' : 'var(--gold-light)') + '">⏳ ' + hrs + '</span></div>' +
+          '<div class="op-item-title">' + esc(r.n) + '</div><div class="op-item-desc" style="font-size:.72rem">' + esc(r.no) + (r.by ? ' · by ' + esc(r.by) : '') + '</div>' + notesHtml(r.no) +
+          '<div class="op-item-foot"><span></span><button class="btn-gold-solid" onclick="event.stopPropagation();GHQ.apNote(\'' + esc(r.no) + '\',\'' + esc(r.t) + '\')">Comment</button></div></div>';
+      });
+    });
+    el.innerHTML = h;
+  }
+  function aprRefresh() { toast('Refreshing…'); aprPull().then(function () { renderApr(); }); }
   window.GHQ = {
+    aprRefresh: aprRefresh,
     hoToggle: hoToggle, hoForm: hoForm, hoSave: hoSave, hoView: hoView, hoAck: hoAck,
     _late: function () { paintLateDash(); lateScan(); paintHoDash(); }, _pend: function () { try { return [canAdmin(), pendAll(), lateList().length, !!$('bd-dash')]; } catch (e) { return String(e); } }, ppmReport: ppmReport, dlRelease: dlRelease, apNote: apNote, apNoteSave: apNoteSave,
     saveReading: saveReading, login: login, logout: logout, syncNow: function () { lastErr = ''; sync().then(function () { toast(lastErr ? 'Sync error: ' + lastErr : feedersInfo.err ? 'Feeders list not loaded: ' + feedersInfo.err : '✔ Synced' + (feedersInfo.n ? ' · ' + feedersInfo.n + ' feeders' : '')); var b = $('bk-status'); if (b) renderBackup(); }); },
