@@ -3199,7 +3199,7 @@
     if (LOCAL || !session) return Promise.resolve();
     return api('asset_list').then(function (r) {
       if (!r || !r.ok || !Array.isArray(r.items)) return;
-      assets = { cats: r.cats, items: r.items, canEdit: !!r.canEdit }; LS.set('ghq_assets', assets);
+      assets = { cats: r.cats, items: r.items, canEdit: !!r.canEdit, canSld: !!r.canSld }; LS.set('ghq_assets', assets);
       var sc = $('screen-assets'); if (sc && sc.classList.contains('active') && !$('ghq-ov')) renderAssets();
     }).catch(function () {});
   }
@@ -3269,6 +3269,42 @@
     })(p);
     toast('Preparing ' + pages + ' page' + (pages > 1 ? 's' : '') + ' of QR labels…');
   }
+  /* ---- SLD (single line diagram): power path from the source down to the equipment; only Supervisor edits ---- */
+  function canSld() { return !!(session && (session.role === 'supervisor' || String(session.work || '').toLowerCase() === 'supervisor' || isAdm())); }
+  function sldHtml(a) {
+    var s = a.sld; if (!s || (!(s.path || []).length && !(s.br || []).length)) return '<div class="ghq-note">SLD is not added yet.</div>';
+    var me = [a.tag, a.name].filter(function (x) { return x; }).map(function (x) { return String(x).toLowerCase(); });
+    var box = function (t, hi, small) { return '<div style="border:1.5px solid ' + (hi ? 'var(--gold-primary)' : 'rgba(226,232,240,.55)') + ';background:' + (hi ? 'rgba(212,175,55,.18)' : 'rgba(255,255,255,.04)') + ';border-radius:6px;padding:' + (small ? '5px 6px' : '8px 10px') + ';font-size:' + (small ? '.66rem' : '.8rem') + ';font-weight:' + (hi ? '800' : '600') + ';color:#e2e8f0;text-align:center;' + (small ? 'flex:1;min-width:70px' : 'min-width:150px;max-width:92%') + '">' + esc(t) + '</div>'; };
+    var arrow = '<div style="color:var(--gold-light);line-height:1;font-size:1rem;margin:1px 0">↓</div>';
+    var h = '<div style="display:flex;flex-direction:column;align-items:center;gap:0;background:rgba(0,0,0,.18);border-radius:10px;padding:10px 6px">';
+    (s.path || []).forEach(function (n, i) { h += (i ? arrow : '') + box(n, false); });
+    if ((s.br || []).length) h += ((s.path || []).length ? arrow : '') + '<div style="display:flex;flex-wrap:wrap;gap:4px;width:100%;justify-content:center">' + s.br.map(function (b) { return box(b, me.indexOf(b.toLowerCase()) >= 0, true); }).join('') + '</div>';
+    else h += ((s.path || []).length ? arrow : '') + box((a.tag ? a.tag + ' · ' : '') + a.name, true);
+    h += '</div>' + (s.by ? '<div class="ghq-note" style="margin-top:4px;font-size:.66rem">Updated by ' + esc(s.by) + (s.at ? ' · ' + esc(s.at) : '') + '</div>' : '');
+    return h;
+  }
+  function astSldForm(id) {
+    if (!canSld()) { toast('Only the Supervisor can edit the SLD'); return; }
+    var a = assets.items.filter(function (x) { return x.id === id; })[0]; if (!a) return;
+    var s = a.sld || { path: [], br: [] }, others = assets.items.filter(function (x) { return x.id !== id && x.sld && ((x.sld.path || []).length || (x.sld.br || []).length); });
+    closeModal();
+    modal('<h3 class="ghq-h3">SLD · ' + esc(a.name) + '</h3><div class="ghq-note">Power path from the source, one panel per line, top to bottom (e.g. HT PANEL, TR-16, MLTP-S1 …). The equipment itself is added at the bottom automatically.</div>' +
+      (others.length ? '<label class="ghq-lbl">Copy from another equipment</label><select id="sld-copy" class="cal-select" style="width:100%" onchange="GHQ.sldCopy(this.value)"><option value="">— choose —</option>' + others.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc((x.tag ? x.tag + ' · ' : '') + x.name) + '</option>'; }).join('') + '</select>' : '') +
+      '<label class="ghq-lbl">Power path (top = source) *</label><textarea id="sld-path" class="ghq-input" rows="8" placeholder="HT PANEL&#10;TR-16&#10;MLTP-S1&#10;L11 ATS-01 (ER-L11M09)">' + esc((s.path || []).join('\n')) + '</textarea>' +
+      '<label class="ghq-lbl">Also feeds / bottom boxes (optional, one per line — e.g. DRIVER 01 … DRIVER 06)</label><textarea id="sld-br" class="ghq-input" rows="4">' + esc((s.br || []).join('\n')) + '</textarea>' +
+      '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" onclick="GHQ.sldSave(\'' + esc(id) + '\')">Save SLD</button></div>');
+  }
+  function sldCopy(src) {
+    var a = assets.items.filter(function (x) { return x.id === src; })[0]; if (!a || !a.sld) return;
+    $('sld-path').value = (a.sld.path || []).join('\n'); $('sld-br').value = '';
+  }
+  function sldSave(id) {
+    var ln = function (k) { return (($(k) || {}).value || '').split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x; }); };
+    if (!navigator.onLine) { toast('Internet required'); return; }
+    api('asset_sld_save', { id: id, path: ln('sld-path'), br: ln('sld-br') }).then(function (r) {
+      if (!r.ok) throw new Error(r.error || 'error'); toast('✔ SLD saved'); closeModal(); return pullAssets().then(function () { astShow(id); });
+    }).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
+  }
   /* details */
   function astShow(id) {
     var cached = assets.items.filter(function (x) { return x.id === id; })[0];
@@ -3276,6 +3312,7 @@
       var row = function (l, v) { return v ? '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;padding:3px 0;border-bottom:1px dashed rgba(212,175,55,.15)"><span style="color:var(--text-muted)">' + l + '</span><b style="color:#e2e8f0;text-align:right">' + esc(v) + '</b></div>' : ''; };
       var today = ymdOf(new Date()), p = a.ppm, h = '<h3 class="ghq-h3">' + esc(a.name) + '</h3><div class="ghq-note">' + esc(a.cat) + ' · ' + esc(a.id) + '</div><div style="text-align:center"><canvas id="ast-qr" style="max-width:190px;width:60%;border:6px solid #fff;border-radius:6px"></canvas></div>' +
         row('Tag', a.tag) + row('Make', a.make) + row('Model', a.model) + row('Serial no', a.serial) + row('Capacity / rating', a.cap) + row('Location', a.loc) + row('Installed on', a.inst ? fmtDate(a.inst, a.inst) : '') + row('Vendor / AMC', a.vendor) + row('Status', a.status) + row('Remarks', a.rem);
+      h += '<div class="sub-section-header" style="margin-top:10px">Power supply · SLD' + (canSld() ? ' <a href="javascript:GHQ.astSldForm(\'' + esc(a.id) + '\')" style="float:right;color:var(--gold-light);font-size:.74rem">' + (a.sld && ((a.sld.path || []).length || (a.sld.br || []).length) ? '✎ Edit' : '+ Add SLD') + '</a>' : '') + '</div>' + sldHtml(a);
       h += '<div class="sub-section-header" style="margin-top:10px">Preventive maintenance</div>';
       if (a.ppm === undefined) h += '<div class="ghq-note">Open with internet to see PPM details.</div>';
       else if (!p) h += '<div class="ghq-note">No PPM scheduled for this equipment.</div>';
@@ -3900,6 +3937,7 @@
   }
   function aprRefresh() { toast('Refreshing…'); aprPull().then(function () { renderApr(); }); }
   window.GHQ = {
+    astSldForm: astSldForm, sldSave: sldSave, sldCopy: sldCopy,
     opsSet: opsSet, mwDept: mwDept,
     aprRefresh: aprRefresh,
     hoToggle: hoToggle, hoForm: hoForm, hoSave: hoSave, hoView: hoView, hoAck: hoAck,
