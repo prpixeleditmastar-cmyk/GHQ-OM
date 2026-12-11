@@ -1220,7 +1220,10 @@
   var OPS = {
     elec: { screen: 'screen-electrical', name: 'Electrical', pre: 'E' },
     hvac: { screen: 'screen-hvac', name: 'HVAC', pre: 'H' },
-    plumb: { screen: 'screen-plumbing', name: 'Plumbing', pre: 'P' }
+    plumb: { screen: 'screen-plumbing', name: 'Plumbing', pre: 'P' },
+    civil: { screen: null, name: 'Civil', pre: 'C' },
+    vt: { screen: null, name: 'VT', pre: 'V' },
+    other: { screen: null, name: 'Other', pre: 'O' }
   };
   var MW_NATURE = ['Major breakdown', 'Preventive repair', 'New modification'], MW_PRIO = ['Urgent', 'Medium', 'Routine'];
   var AMC_KW = {
@@ -1256,15 +1259,16 @@
     function f(i, l, v, ph, t) { return '<label class="ghq-lbl">' + l + '</label><input id="mw-' + i + '" class="ghq-input"' + (t ? ' type="' + t + '"' : '') + ' value="' + esc(v || '') + '" placeholder="' + esc(ph || '') + '">'; }
     function sel(i, l, arr) { return '<label class="ghq-lbl">' + l + '</label><select id="mw-' + i + '" class="cal-select" style="width:100%">' + arr.map(function (x) { return '<option>' + x + '</option>'; }).join('') + '</select>'; }
     modal('<h3 class="ghq-h3">Major Works O&amp;M Form · ' + OPS[k].name + '</h3><input type="hidden" id="mw-k" value="' + k + '">' +
-      f('no', 'Order No.', mwNextNo(k)) + '<div class="ghq-grid2"><div>' + f('date', 'Date', ymdOf(new Date()), '', 'date') + '</div><div><label class="ghq-lbl">Department</label><input class="ghq-input" value="' + OPS[k].name + '" disabled></div></div>' +
+      f('no', 'Order No.', mwNextNo(k)) + '<div class="ghq-grid2"><div>' + f('date', 'Date', ymdOf(new Date()), '', 'date') + '</div><div><label class="ghq-lbl">Department</label><select id="mw-dept" class="cal-select" style="width:100%" onchange="GHQ.mwDept(this.value)">' + Object.keys(OPS).map(function (x) { return '<option value="' + x + '"' + (x === k ? ' selected' : '') + '>' + OPS[x].name + '</option>'; }).join('') + '</select></div></div>' +
       f('loc', 'Location / Unit *', '', 'e.g. Office Tower / L-11') + sel('prio', 'Priority level', MW_PRIO) +
       '<div class="sub-section-header" style="margin-top:10px">Scope of major work</div>' + sel('nature', 'Nature of problem', MW_NATURE) +
       '<label class="ghq-lbl">Detailed description of work *</label><textarea id="mw-desc" class="ghq-input" rows="4"></textarea>' + f('start', 'Work start date &amp; time', nowLocalDT(), '', 'datetime-local') +
       '<div class="ghq-note">Completion date and materials used are filled when the work is completed.</div>' +
       '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" onclick="GHQ.mwSave()">Save</button></div>');
   }
+  function mwDept(k) { if (!OPS[k]) return; $('mw-k').value = k; $('mw-no').value = mwNextNo(k); }
   function mwSave() {
-    var g = function (x) { return ($('mw-' + x) || {}).value || ''; }, k = g('k');
+    var g = function (x) { return ($('mw-' + x) || {}).value || ''; }, k = g('dept') || g('k');
     var d = { id: 'MW-' + Date.now().toString(36).toUpperCase(), no: g('no').trim(), date: g('date'), dept: OPS[k].name, loc: g('loc').trim(), prio: g('prio'), nature: g('nature'), desc: g('desc').trim(), start: g('start') };
     if (!d.loc) { toast('Enter the location / unit'); return; }
     if (!d.desc) { toast('Enter the work description'); return; }
@@ -1339,8 +1343,84 @@
       }).join('') : '<div class="ghq-note">No pending AMC PPM.</div>'); n += am.length;
     el.innerHTML = '<div class="section-title"><span>Pending Work · ' + OPS[k].name + '</span><span style="font-size:0.72rem;color:var(--danger)">' + n + ' pending</span></div>' + h;
   }
+  /* ---- one "Daily Work" screen for every department: 1. PM Schedule · 2. Major Work · 3. Pending Work (date-wise) ---- */
+  var opsTab = 'pm', opsDate = '', opsDept = 'all';
+  var PM_CATS = ['elec', 'hvac', 'plumb'];
+  function deptKeyOfName(n) { n = String(n || '').toLowerCase(); var r = Object.keys(OPS).filter(function (k) { return OPS[k].name.toLowerCase() === n; })[0]; return r || 'other'; }
+  function amcDept(a) {
+    var cm = { Electrical: 'elec', Elevator: 'vt', HVAC: 'hvac', Water: 'plumb' };
+    return a.cat && cm[a.cat] ? cm[a.cat] : (['hvac', 'plumb', 'elec'].filter(function (o) { return AMC_KW[o].test((a.equip || '') + ' ' + (a.tag || '') + ' ' + (a.vendor || '')); })[0] || 'other');
+  }
+  function tkTime(t) { var d = new Date(String(t.date || '').replace(',', '')); return isNaN(d) ? null : d; }
+  function injectOps() {
+    var menu = document.querySelector('.sidebar-menu'); if (!menu) return;
+    ['screen-electrical', 'screen-hvac', 'screen-plumbing'].forEach(function (id) { var el = menu.querySelector('.menu-item[onclick*="' + id + '"]'); if (el) el.remove(); });
+    if (!$('menu-ops')) {
+      var dg = menu.querySelector('.menu-item[onclick*="screen-dg"]'), html = '<div class="menu-item" id="menu-ops" onclick="openModule(\'screen-ops\')"><i class="fa-solid fa-screwdriver-wrench"></i> <span>PM · Major · Pending Work</span></div>';
+      if (dg) dg.insertAdjacentHTML('beforebegin', html); else menu.insertAdjacentHTML('afterbegin', html);
+    }
+    if (!$('screen-ops')) {
+      var anchor = $('screen-plumbing') || $('screen-hvac') || $('screen-dg'); if (!anchor) return;
+      anchor.insertAdjacentHTML('afterend', '<section class="screen-view" id="screen-ops"><div class="op-screen-header"><button class="op-back-btn" onclick="openModule(\'screen-dashboard\')"><i class="fa-solid fa-arrow-left"></i> Dashboard</button><div class="op-title-area" style="text-align:right"><h2><i class="fa-solid fa-screwdriver-wrench"></i> Daily Work</h2><p>PM · Major Work · Pending Work</p></div></div><div id="ops-body" style="padding:0 0 80px"></div></section>');
+    }
+  }
+  function opsSet(what, v) { if (what === 'tab') opsTab = v; else if (what === 'date') opsDate = v || ''; else if (what === 'dept') opsDept = v; renderOps(); }
+  function deptOk(k) { return opsDept === 'all' || opsDept === k; }
+  function opsPmTab(D) {
+    var dD = parseYmd(D), out = [], by = {};
+    ppmRows.forEach(function (e, i) {
+      if (!deptOk(e.cat)) return;
+      var c = null;
+      if (doneDates(e).indexOf(D) >= 0) c = ppmCard(i, e, 'done', dD);
+      else if (ymdOf(nextDue(e)) === D) c = ppmCard(i, e, ppmEval(e).wait ? 'wait' : 'due', dD);
+      if (c) (by[e.cat] = by[e.cat] || []).push(c);
+    });
+    var n = 0, h = ''; PM_CATS.forEach(function (k) { if (by[k]) { n += by[k].length; h += '<div class="sub-section-header" style="margin-top:8px">' + OPS[k].name + ' · ' + by[k].length + '</div>' + by[k].join(''); } });
+    var note = opsDept !== 'all' && PM_CATS.indexOf(opsDept) < 0 ? '<div class="ghq-note">PM schedule is kept for Electrical, HVAC and Plumbing only.</div>' : '';
+    return '<div class="section-title"><span>PM Schedule · ' + esc(fmtDate(D, '')) + '</span><span style="font-size:0.72rem; color:var(--cyan)">' + n + '</span></div>' + note + (n ? h : '<div class="ghq-note">No PM scheduled on this date.</div>');
+  }
+  function opsMajorTab(D) {
+    var L = majorList.filter(function (w) { return deptOk(deptKeyOfName(w.dept)); }), open = L.filter(function (w) { return w.status === 'open'; }).reverse(), done = L.filter(function (w) { return w.status === 'done'; }).reverse().slice(0, 20);
+    var k = opsDept === 'all' ? 'elec' : opsDept;
+    return '<div class="section-title"><span>Major Work' + (opsDept === 'all' ? '' : ' · ' + OPS[opsDept].name) + '</span><span style="font-size:0.72rem; color:var(--gold-primary)">' + open.length + ' in progress</span></div>' +
+      '<div style="display:flex;gap:8px;margin-bottom:10px">' + (canHold() ? '<button class="btn-gold-solid" style="flex:1" onclick="GHQ.mwForm(\'' + k + '\')"><i class="fa-solid fa-plus"></i> New major work</button>' : '') +
+      (canDownload() && L.length ? '<button class="btn-gold-outline" onclick="GHQ.mwExcelAll(\'' + k + '\')">All (Excel)</button>' : '') + '</div>' +
+      (open.length ? open.map(function (w) { return mwCard(k, w); }).join('') : '<div class="ghq-note">No major work in progress.</div>') +
+      (done.length ? '<div class="section-title" style="margin-top:14px"><span>Completed</span><span style="font-size:0.72rem;color:var(--cyan)">last ' + done.length + '</span></div>' + done.map(function (w) { return mwCard(k, w); }).join('') : '');
+  }
+  function opsPendingTab(D) {
+    var dD = parseYmd(D), h = '', n = 0, end = new Date(dD.getFullYear(), dD.getMonth(), dD.getDate(), 23, 59, 59);
+    var ppm = []; ppmRows.forEach(function (e, i) { if (deptOk(e.cat) && !ppmEval(e).wait) { var d = nextDue(e); if (d <= dD) ppm.push({ i: i, e: e, d: d }); } });
+    ppm.sort(function (a, b) { return a.d - b.d; });
+    h += '<div class="section-title"><span>Pending PM</span><span style="font-size:0.72rem;color:var(--danger)">' + ppm.length + '</span></div>' + (ppm.length ? ppm.map(function (x) { return ppmCard(x.i, x.e, 'due', x.d); }).join('') : '<div class="ghq-note">No pending PM.</div>'); n += ppm.length;
+    var mw = majorList.filter(function (w) { return w.status === 'open' && deptOk(deptKeyOfName(w.dept)) && (!w.date || w.date <= D); });
+    h += '<div class="section-title" style="margin-top:14px"><span>Major Work in progress</span><span style="font-size:0.72rem;color:var(--danger)">' + mw.length + '</span></div>' + (mw.length ? mw.map(function (w) { return mwCard(deptKeyOfName(w.dept), w); }).join('') : '<div class="ghq-note">No major work in progress.</div>'); n += mw.length;
+    var tk = ticketDatabase.filter(function (t) { var tt = tkTime(t); return t.status !== 'closed' && deptOk(deptKeyOfName(t.dept)) && (!tt || tt <= end); });
+    h += '<div class="section-title" style="margin-top:14px"><span>Pending E-Tickets</span><span style="font-size:0.72rem;color:var(--danger)">' + tk.length + '</span></div>' +
+      (tk.length ? tk.map(function (t) {
+        var tt = tkTime(t), age = tt ? Math.max(0, Math.round((dD - new Date(tt.getFullYear(), tt.getMonth(), tt.getDate())) / 864e5)) : '';
+        return '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pending">' + esc(t.id) + '</span><span style="font-size:.72rem;color:' + (t.status === 'hold' ? '#fbbf24' : '#f87171') + '">' + (t.status === 'hold' ? 'On hold' : 'Open') + (age !== '' ? ' · ' + age + ' day' + (age === 1 ? '' : 's') : '') + '</span></div>' +
+          '<div class="op-item-title">' + esc(t.title) + '</div><div class="op-item-desc">' + esc(t.dept || '') + ' · ' + esc(t.loc || '') + (t.priority ? ' · ' + esc(t.priority) : '') + '</div>' +
+          '<div class="op-item-foot"><span><i class="fa-solid fa-user-clock"></i> ' + esc(t.tech || '—') + '</span><button class="btn-gold-outline" onclick="openModule(\'screen-tickets\')">View</button></div></div>';
+      }).join('') : '<div class="ghq-note">No pending E-Tickets.</div>'); n += tk.length;
+    var am = (typeof amcPPMSchedules !== 'undefined' ? amcPPMSchedules : []).filter(function (a) { return (a.status === 'overdue' || a.daysRemaining < 0) && deptOk(amcDept(a)); });
+    h += '<div class="section-title" style="margin-top:14px"><span>Pending AMC PPM</span><span style="font-size:0.72rem;color:var(--danger)">' + am.length + '</span></div>' +
+      (am.length ? am.map(function (a) {
+        return '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">' + esc(a.freq || 'AMC') + ' PPM</span><span style="font-size:.72rem;color:#f87171">Overdue' + (a.daysRemaining < 0 ? ' ' + (-a.daysRemaining) + ' day' + (a.daysRemaining === -1 ? '' : 's') : '') + ' · ' + esc(a.nextPPM || '') + '</span></div>' +
+          '<div class="op-item-title">' + esc(a.equip) + (a.tag ? ' <span style="color:var(--cyan);font-size:.72rem">[' + esc(a.tag) + ']</span>' : '') + '</div><div class="op-item-desc">Last PPM: ' + esc(a.lastPPM || '—') + '</div>' +
+          '<div class="op-item-foot"><span><i class="fa-solid fa-handshake"></i> ' + esc(a.vendor || '') + '</span><button class="btn-gold-outline" onclick="openModule(\'screen-amc\')">Open AMC</button></div></div>';
+      }).join('') : '<div class="ghq-note">No pending AMC PPM.</div>'); n += am.length;
+    return '<div class="section-title"><span>Pending Work · till ' + esc(fmtDate(D, '')) + '</span><span style="font-size:0.72rem;color:var(--danger)">' + n + ' pending</span></div>' + h;
+  }
   function renderOps() {
-    Object.keys(OPS).forEach(function (k) { try { renderPmTodayTab(k); renderMajorTab(k); renderPendingTab(k); } catch (e) {} });
+    var el = $('ops-body'); if (!el) return;
+    var td = ymdOf(new Date()), D = opsDate || td, tabs = [['pm', '1. PM Schedule', 'fa-calendar-check'], ['major', '2. Major Work', 'fa-screwdriver-wrench'], ['pend', '3. Pending Work', 'fa-clock-rotate-left']];
+    var h = '<div class="cat-tabs">' + tabs.map(function (t) { return '<button class="cat-tab-btn' + (t[0] === opsTab ? ' active' : '') + '" onclick="GHQ.opsSet(\'tab\',\'' + t[0] + '\')"><i class="fa-solid ' + t[2] + '"></i> ' + t[1] + '</button>'; }).join('') + '</div>' +
+      '<div style="display:flex;gap:8px;margin:8px 0">' +
+      '<select class="cal-select" style="flex:1" onchange="GHQ.opsSet(\'dept\',this.value)"><option value="all">All departments</option>' + Object.keys(OPS).map(function (k) { return '<option value="' + k + '"' + (k === opsDept ? ' selected' : '') + '>' + OPS[k].name + '</option>'; }).join('') + '</select>' +
+      (opsTab === 'major' ? '' : '<input class="ghq-input" type="date" style="flex:1;margin:0" value="' + esc(D) + '" onchange="GHQ.opsSet(\'date\',this.value)">') + '</div>';
+    try { h += opsTab === 'pm' ? opsPmTab(D) : opsTab === 'major' ? opsMajorTab(D) : opsPendingTab(D); } catch (e) { h += '<div class="ghq-note">Could not draw this tab: ' + esc(e.message) + '</div>'; }
+    el.innerHTML = h;
   }
   function refreshUI() {
     try { renderGhqCards(); } catch (e) {}
@@ -1380,6 +1460,9 @@
       if (id === 'screen-users' && !(session && session.role === 'admin')) { toast('Only Admin can manage users and PINs'); return; }
       if (id === 'screen-backup' && !isAdm()) { toast('Admin only'); return; }
       if (id === 'screen-pr' && !prAllowed()) { toast('Not available for your role'); return; }
+      var oldOps = { 'screen-electrical': 'elec', 'screen-hvac': 'hvac', 'screen-plumbing': 'plumb' };
+      if (oldOps[id]) { opsDept = oldOps[id]; opsTab = /major/.test(tab || '') ? 'major' : /pend/.test(tab || '') ? 'pend' : 'pm'; id = 'screen-ops'; tab = undefined; }
+      if (id === 'screen-ops') { try { injectOps(); } catch (e) {} }
       om(id, tab);
       var sub = $('top-bar-sub'), titles = { 'screen-entries': 'My Entries', 'screen-dlog': 'Daily Log', 'screen-ptw': 'Permit to Work & LOTO', 'screen-bd': 'Breakdowns', 'screen-pr': 'Pre PR & PO', 'screen-sp': 'Spares & Consumables', 'screen-mis': 'MIS & Consumption', 'screen-dg': 'DG & Fuel · Load Trial', 'screen-assets': 'Asset Master & QR', 'screen-reports': 'O&M Reports', 'screen-users': 'Admin · Users', 'screen-backup': 'Admin · Backup & Restore' };
       if (titles[id] && sub) sub.textContent = titles[id];
@@ -1393,7 +1476,7 @@
       if (id === 'screen-ptw') { renderPtw(); ptwBusy = true; ptwPull().then(function () { ptwBusy = false; renderPtw(); }); }
       if (id === 'screen-dlog') { renderDlog(); pullDtpl(); pullChecklists().then(renderDlog); }
       if (id === 'screen-ppm') renderPPM();
-      if (id === 'screen-electrical' || id === 'screen-hvac' || id === 'screen-plumbing') { try { renderOps(); } catch (e) {} }
+      if (id === 'screen-ops') { if (sub) sub.textContent = 'Daily Work'; try { renderOps(); } catch (e) {} }
       if (id === 'screen-roster') { roInit = false; renderRoster(); }
       if (id === 'screen-dg') { renderDG(); pullDg(); }
       if (id === 'screen-assets') { astCat = null; astQ = ''; renderAssets(); pullAssets(); }
@@ -1721,7 +1804,7 @@
   }
   function fillTicketForm() {
     var dep = $('new-t-dept'), tech = $('new-t-tech'); if (!dep || !tech) return;
-    dep.innerHTML = ['Electrical', 'HVAC', 'Plumbing', 'Life Safety', 'Other'].map(function (x) { return '<option value="' + x + '"' + (x === 'HVAC' ? ' selected' : '') + '>' + x + '</option>'; }).join('');
+    dep.innerHTML = ['Electrical', 'HVAC', 'Plumbing', 'Civil', 'VT', 'Life Safety', 'Other'].map(function (x) { return '<option value="' + x + '"' + (x === 'HVAC' ? ' selected' : '') + '>' + x + '</option>'; }).join('');
     var list = onShiftNow(), opts;
     if (list && list.length) opts = list.map(function (z) { return '<option value="' + esc(z.n) + '">' + esc(z.n) + ' (Shift ' + esc(z.c) + (z.t ? ' · ' + esc(z.t) : '') + ')</option>'; }).join('');
     else opts = '<option value="' + esc(session ? session.name : '') + '">' + esc(session ? session.name : 'Me') + (list ? ' (nobody on shift in roster)' : ' (roster not uploaded)') + '</option>';
@@ -2193,7 +2276,7 @@
     ensureScreens(); injectMenus(); injectPr(); paintPrMenu(); injectReportBox(); injectFeederBox();
     document.querySelectorAll('.btn-excel-gen[onclick*="exportTicketsToExcel"]').forEach(function (b) { b.style.display = canDownload() ? '' : 'none'; });
     rebuild(); updatePill(); injectPpmAdd();
-    try { injectHo(); hoMenu(); paintHoDash(); injectApr(); } catch (e) {}
+    try { injectOps(); injectHo(); hoMenu(); paintHoDash(); injectApr(); } catch (e) {}
     var NP = natNotify(); if (NP) { try { NP.ask().catch(function () {}); } catch (e) {} notifyCfg(null); }
     navStack = ['screen-dashboard'];
     openModule('screen-dashboard');
@@ -3817,6 +3900,7 @@
   }
   function aprRefresh() { toast('Refreshing…'); aprPull().then(function () { renderApr(); }); }
   window.GHQ = {
+    opsSet: opsSet, mwDept: mwDept,
     aprRefresh: aprRefresh,
     hoToggle: hoToggle, hoForm: hoForm, hoSave: hoSave, hoView: hoView, hoAck: hoAck,
     _late: function () { paintLateDash(); lateScan(); paintHoDash(); }, _pend: function () { try { return [canAdmin(), pendAll(), lateList().length, !!$('bd-dash')]; } catch (e) { return String(e); } }, ppmReport: ppmReport, dlRelease: dlRelease, apNote: apNote, apNoteSave: apNoteSave,
