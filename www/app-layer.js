@@ -1902,12 +1902,13 @@
     while (used[k.toLowerCase()]) { k = n.slice(0, 28) + ' ' + i++; }
     used[k.toLowerCase()] = 1; return k;
   }
-  function buildPanelSheets(y, mo, evs) {             // y, mo(0-11); evs = all reading events sorted by time. Returns [{name, cols, rows, merges, freeze}]
+  function buildPanelSheets(y, mo, evs, rg) {             // y, mo(0-11); evs = all reading events sorted by time. Returns [{name, cols, rows, merges, freeze}]
     var H = function (t) { return { v: t, s: 1 }; }, WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     var hist = {};
     evs.forEach(function (e) { var d = e.d, k = d.kind + '|' + d.panel + '|' + d.feeder; (hist[k] = hist[k] || []).push({ day: dayKey(e.ts), v: Number(d.value) }); });
-    var nDays = new Date(y, mo + 1, 0).getDate(), baseKey = dayKey(new Date(y, mo, 0).getTime() + 12 * 36e5), keys = [];
-    for (var i = 1; i <= nDays; i++) keys.push(y + '-' + p2(mo + 1) + '-' + p2(i));
+    var st = rg ? rg.st : new Date(y, mo, 1), nDays = rg ? rg.n : new Date(y, mo + 1, 0).getDate(), dayAt = function (i) { return new Date(st.getFullYear(), st.getMonth(), st.getDate() + i - 1); };
+    var baseKey = dayKey(dayAt(0).getTime() + 12 * 36e5), keys = [];
+    for (var i = 1; i <= nDays; i++) keys.push(dayKey(dayAt(i).getTime() + 12 * 36e5));
     var used = {}, out = [];
     [['elec', elecData], ['water', waterData], ['btu', btuData]].forEach(function (set) {
       var kind = set[0], data = set[1], unit = (READ[kind] || {}).unit || '';
@@ -1919,13 +1920,13 @@
           var vals = [base], cons = [''], prev = base;
           keys.forEach(function (k) {
             var v = byDay[k];
-            if (v !== undefined && !isNaN(v)) { cons.push(prev === undefined ? '' : Math.round((v - prev) * 100) / 100); prev = v; vals.push(v); if (k.slice(0, 7) === y + '-' + p2(mo + 1)) any = true; }
+            if (v !== undefined && !isNaN(v)) { cons.push(prev === undefined ? '' : Math.round((v - prev) * 100) / 100); prev = v; vals.push(v); any = true; }
             else { vals.push(undefined); cons.push(''); }
           });
           cols.push({ name: f.name, vals: vals, cons: cons });
         });
         if (!any) return;
-        var r1 = [{ v: panel, s: 4 }], r2 = [{ v: (READ[kind] || {}).label + ' · ' + new Date(y, mo, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), s: 0 }];
+        var r1 = [{ v: panel, s: 4 }], r2 = [{ v: (READ[kind] || {}).label + ' · ' + (rg ? rg.label : new Date(y, mo, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })), s: 0 }];
         var r3 = ['', ''], r4 = [H('Day'), H('Date')], merges = [], widths = [7, 13];
         cols.forEach(function (c, i) {
           var cl = 3 + i * 2; r3.push(H(c.name), H(''));
@@ -1934,7 +1935,7 @@
         });
         var rows = [r1, r2, r3, r4], sums = cols.map(function () { return 0; });
         for (var d = 0; d <= nDays; d++) {
-          var dt = d === 0 ? new Date(y, mo, 0) : new Date(y, mo, d);
+          var dt = dayAt(d);
           var row = [WD[dt.getDay()], { v: serialOf(dt.getFullYear(), dt.getMonth(), dt.getDate()), s: 2 }];
           cols.forEach(function (c, i) {
             row.push(c.vals[d] === undefined ? '' : c.vals[d], c.cons[d]);
@@ -1970,7 +1971,8 @@
       '<div class="ghq-grid2" style="align-items:end"><div><label class="ghq-lbl">Select month</label><input type="month" id="rep-month" class="ghq-input" value="' + cur + '"></div>' +
       '<button class="ghq-btn" onclick="GHQ.monthlyReport()"><i class="fa-solid fa-download"></i> Download Excel</button></div>' +
       '<button class="ghq-btn ghost" style="margin-top:8px" onclick="GHQ.nmaeycHlp()"><i class="fa-solid fa-file-excel"></i> NMAEYC HLP Excel (client format)</button>' +
-      '<div class="ghq-note">One sheet per panel · feeders across · Date, Reading and Consumption. Saved in your phone\'s Downloads/GHQ-OM folder.</div>';
+      '<div class="ghq-note">One sheet per panel · feeders across · Date, Reading and Consumption. Saved in your phone\'s Downloads/GHQ-OM folder.</div>' +
+      (session && session.role === 'admin' ? '<div class="sub-section-header" style="margin-top:10px"><i class="fa-solid fa-box-archive"></i> Weekly package (Sunday – Saturday) · Admin</div><div class="ghq-grid2" style="align-items:end"><div><label class="ghq-lbl">Any date in the week</label><input type="date" id="wk-date" class="ghq-input" value="' + ymdOf(new Date(now.getTime() - 7 * 864e5)) + '" onchange="GHQ.wkLabel(this.value)"></div><button id="wk-btn" class="ghq-btn" onclick="GHQ.weeklyPackage()"><i class="fa-solid fa-box-archive"></i> Make weekly ZIP</button></div><div class="ghq-note" id="wk-lbl">Week: ' + weekRange(ymdOf(new Date(now.getTime() - 7 * 864e5))).label + '</div><div class="ghq-note">One ZIP with every Excel file: week readings, NMAEYC HLP, tickets, PTW, LOTO, breakdowns, PR, spares, AMC, contracts, MIS, major work.</div>' : '');
     hdr.insertAdjacentElement('afterend', box);
   }
 
@@ -3986,9 +3988,9 @@
     var ok = function (c) { return tokens.every(function (t) { return c.n.indexOf(t) >= 0; }) && !(not || []).some(function (t) { return c.n.indexOf(t) >= 0; }); };
     return cands.filter(function (c) { return ok(c) && c.np.indexOf('nmaeyc') >= 0; })[0] || cands.filter(function (c) { return ok(c) && c.n.indexOf('nmaeyc') >= 0; })[0] || cands.filter(ok)[0] || null;
   }
-  function nmaeycHlp() {
+  function nmaeycHlp(mArg) {
     if (!canDownload()) { toast('Excel download is for Admin / Engineer / RIL / PM / APM'); return; }
-    var m = $('rep-month').value; if (!/^\d{4}-\d{2}$/.test(m)) { toast('Select a month'); return; }
+    var m = typeof mArg === 'string' ? mArg : ($('rep-month') || {}).value; if (!/^\d{4}-\d{2}$/.test(m)) { toast('Select a month'); return; }
     if (typeof DecompressionStream === 'undefined') { toast('Please update Android System WebView / Chrome to use this report'); return; }
     var y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1, nDays = new Date(y, mo + 1, 0).getDate(), hist = {};
     allEvents().filter(function (e) { return e.type === 'reading'; }).forEach(function (e) { var d = e.d, k = d.kind + '|' + d.panel + '|' + d.feeder; (hist[k] = hist[k] || []).push({ day: dayKey(e.ts), v: Number(d.value) }); });
@@ -4019,7 +4021,45 @@
       if (miss.length) setTimeout(function () { toast('Not found in Feeders: ' + miss.slice(0, 4).join(', ') + (miss.length > 4 ? ' +' + (miss.length - 4) : '')); }, 1800);
     }).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
   }
+  /* ================= Weekly package (Sunday - Saturday): every Excel file in one ZIP - Admin only ================= */
+  function weekRange(any) {                              // week (Sun..Sat) that contains `any` (yyyy-mm-dd)
+    var d = parseYmd(any), st = new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay()), en = new Date(st.getFullYear(), st.getMonth(), st.getDate() + 6), f = function (x) { return x.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); };
+    return { st: st, en: en, n: 7, label: f(st) + ' – ' + f(en), s: ymdOf(st), e: ymdOf(en) };
+  }
+  function weeklyPackage() {
+    if (!session || session.role !== 'admin') { toast('Only Admin can make the weekly package'); return; }
+    var any = ($('wk-date') || {}).value; if (!/^\d{4}-\d{2}-\d{2}$/.test(any || '')) { toast('Select a date'); return; }
+    if (typeof DecompressionStream === 'undefined') { toast('Please update Android System WebView / Chrome'); return; }
+    if (!navigator.onLine) { toast('Internet required'); return; }
+    var wk = weekRange(any), mon = wk.e.slice(0, 7), caps = [], realSave = saveBytes, saved = { ptwTab: ptwTab, misMonth: misMonth }, btn = $('wk-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Preparing…'; }
+    toast('Preparing weekly package… keep the app open');
+    var wait = function (n0, ms) { return new Promise(function (res) { var t0 = Date.now(), iv = setInterval(function () { if (caps.length > n0 || Date.now() - t0 > ms) { clearInterval(iv); res(); } }, 150); }); };
+    var run = function (fn, ms) { return function () { var n0 = caps.length; try { fn(); } catch (e) {} return wait(n0, ms || 3000); }; };
+    var pulls = [ptwPull, bdPull, prPull, spPull].map(function (f) { try { return Promise.resolve(f()).catch(function () {}); } catch (e) { return Promise.resolve(); } });
+    saveBytes = function (name, mime, bytes) { caps.push({ name: name, bytes: bytes }); return Promise.resolve(); };
+    var amcIn = $('amc-month'), tmp = null, amcOld = amcIn ? amcIn.value : '';
+    if (!amcIn) { tmp = document.createElement('input'); tmp.id = 'amc-month'; tmp.type = 'hidden'; document.body.appendChild(tmp); amcIn = tmp; }
+    amcIn.value = mon; misMonth = mon;
+    Promise.all(pulls).then(function () {
+      var evs = allEvents().filter(function (e) { return e.type === 'reading'; }), sh = buildPanelSheets(wk.st.getFullYear(), wk.st.getMonth(), evs, wk);
+      if (sh.length) caps.push({ name: 'Readings_Week_' + wk.s + '_to_' + wk.e + '.xlsx', bytes: XlsxLite.build(sh) });
+      var steps = [run(function () { nmaeycHlp(mon); }, 8000), run(function () { window.exportTicketsToExcel(); }), run(function () { ptwTab = 'ptw'; ptwExcel(); }), run(function () { ptwTab = 'loto'; ptwExcel(); }), run(bdExcel), run(prExcel), run(spExcel, 12000), run(amcExcel, 15000), run(ctExcel), run(misExcel)];
+      Object.keys(OPS).forEach(function (k) { if (mwList(k).length) steps.push(run(function () { mwExcelAll(k); })); });
+      return steps.reduce(function (p, f) { return p.then(f); }, Promise.resolve());
+    }).catch(function () {}).then(function () {
+      saveBytes = realSave; ptwTab = saved.ptwTab; misMonth = saved.misMonth; if (tmp) tmp.remove(); else amcIn.value = amcOld;
+      if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-box-archive"></i> Make weekly ZIP'; }
+      if (!caps.length) { toast('Nothing to export'); return; }
+      var enc = new TextEncoder(), used = {}, ents = caps.map(function (c) {
+        var nm = c.name; while (used[nm]) nm = nm.replace(/(\.xlsx)$/, '_2$1'); used[nm] = 1;
+        var b = c.bytes instanceof Uint8Array ? c.bytes : new Uint8Array(c.bytes); return { name: nm, method: 0, crc: crc32b(b), csize: b.length, usize: b.length, raw: b };
+      });
+      return realSave('GHQ_Weekly_' + wk.s + '_to_' + wk.e + '.zip', 'application/zip', zipWrite(ents)).then(function () { toast('✔ ' + ents.length + ' Excel files in the ZIP'); });
+    });
+  }
   window.GHQ = {
+    weeklyPackage: weeklyPackage, wkLabel: function (v) { var el = $('wk-lbl'); if (el && /^\d{4}-\d{2}-\d{2}$/.test(v)) el.textContent = 'Week: ' + weekRange(v).label; },
     nmaeycHlp: nmaeycHlp, _nmData: function (e, w, b, evs) { [[elecData, e], [waterData, w], [btuData, b]].forEach(function (x) { Object.keys(x[0]).forEach(function (k) { delete x[0][k]; }); Object.keys(x[1]).forEach(function (k) { x[0][k] = x[1][k]; }); }); evs.forEach(function (v) { events.push(v); }); },
     astSldForm: astSldForm, sldSave: sldSave, sldCopy: sldCopy,
     opsSet: opsSet, mwDept: mwDept,
