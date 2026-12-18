@@ -807,6 +807,21 @@
     Array.prototype.forEach.call(document.querySelectorAll('.menu-item'), function (el) { if (/MIS & Consumption/i.test(el.textContent)) el.setAttribute('onclick', "openModule('screen-mis')"); });
   }
   var misMonth = ymdOf(new Date()).slice(0, 7);
+  function misConsR(st, en) {                         // same as misCons but for a date range (yyyy-mm-dd .. yyyy-mm-dd)
+    var hist = {}, out = [], baseKey = ymdOf(new Date(parseYmd(st).getTime() - 864e5));
+    allEvents().filter(function (e) { return e.type === 'reading'; }).forEach(function (e) { var d = e.d, k = d.kind + '|' + d.panel + '|' + d.feeder; (hist[k] = hist[k] || []).push({ day: dayKey(e.ts), v: Number(d.value) }); });
+    [['elec', elecData], ['water', waterData], ['btu', btuData]].forEach(function (set) {
+      Object.keys(set[1]).forEach(function (panel) {
+        set[1][panel].forEach(function (f) {
+          var h = (hist[set[0] + '|' + panel + '|' + f.name] || []).slice().sort(function (a, b) { return a.day < b.day ? -1 : 1; }), base, last, n = 0;
+          h.forEach(function (x) { if (isNaN(x.v)) return; if (x.day <= baseKey) base = x.v; else if (x.day >= st && x.day <= en) { last = x.v; n++; } });
+          if (!n) return;
+          out.push({ kind: set[0], panel: panel, feeder: f.name, unit: (READ[set[0]] || {}).unit || '', cons: base === undefined ? null : Math.round((last - base) * 100) / 100, n: n });
+        });
+      });
+    });
+    return out;
+  }
   function misCons(y, mo) {                           // per-meter consumption for the month: [{kind,panel,feeder,unit,cons,n}]
     var hist = {}, out = [], pre = y + '-' + p2(mo + 1), baseKey = dayKey(new Date(y, mo, 0).getTime() + 12 * 36e5);
     allEvents().filter(function (e) { return e.type === 'reading'; }).forEach(function (e) { var d = e.d, k = d.kind + '|' + d.panel + '|' + d.feeder; (hist[k] = hist[k] || []).push({ day: dayKey(e.ts), v: Number(d.value) }); });
@@ -832,7 +847,7 @@
     ];
   }
   function misOps(m) {
-    var inM = function (d) { return String(d || '').slice(0, 7) === m; }, bd = bdCache.filter(function (x) { return inM(x.date); }), pt = ptwCache.filter(function (x) { return inM(x.date); }),
+    var inM = typeof m === 'function' ? m : function (d) { return String(d || '').slice(0, 7) === m; }, bd = bdCache.filter(function (x) { return inM(x.date); }), pt = ptwCache.filter(function (x) { return inM(x.date); }),
       cl = clItems.filter(function (x) { return inM(x.date); }), mw = majorList.filter(function (x) { return inM(x.date); }), iss = spLog.filter(function (l) { return l.type === 'Issue' && inM(l.date); }), mins = 0;
     bd.forEach(function (x) { if (x.mins !== '' && !isNaN(Number(x.mins))) mins += Number(x.mins); });
     return [
@@ -1973,7 +1988,7 @@
       '<button class="ghq-btn" onclick="GHQ.monthlyReport()"><i class="fa-solid fa-download"></i> Download Excel</button></div>' +
       '<button class="ghq-btn ghost" style="margin-top:8px" onclick="GHQ.nmaeycHlp()"><i class="fa-solid fa-file-excel"></i> NMAEYC HLP Excel (client format)</button>' +
       '<div class="ghq-note">One sheet per panel · feeders across · Date, Reading and Consumption. Saved in your phone\'s Downloads/GHQ-OM folder.</div>' +
-      (session && session.role === 'admin' ? '<div class="sub-section-header" style="margin-top:10px"><i class="fa-solid fa-box-archive"></i> Weekly package (Sunday – Saturday) · Admin</div><div class="ghq-grid2" style="align-items:end"><div><label class="ghq-lbl">Any date in the week</label><input type="date" id="wk-date" class="ghq-input" value="' + ymdOf(new Date(now.getTime() - 7 * 864e5)) + '" onchange="GHQ.wkLabel(this.value)"></div><button id="wk-btn" class="ghq-btn" onclick="GHQ.weeklyPackage()"><i class="fa-solid fa-box-archive"></i> Make weekly ZIP</button></div><div class="ghq-note" id="wk-lbl">Week: ' + weekRange(ymdOf(new Date(now.getTime() - 7 * 864e5))).label + '</div><div class="ghq-note">One ZIP with every Excel file: week readings, NMAEYC HLP, tickets, PTW, LOTO, breakdowns, PR, spares, AMC, contracts, MIS, major work.</div>' : '');
+      (session && session.role === 'admin' ? '<div class="sub-section-header" style="margin-top:10px"><i class="fa-solid fa-box-archive"></i> Weekly package (Sunday – Saturday) · Admin</div><div class="ghq-grid2" style="align-items:end"><div><label class="ghq-lbl">Any date in the week</label><input type="date" id="wk-date" class="ghq-input" value="' + ymdOf(new Date(now.getTime() - 7 * 864e5)) + '" onchange="GHQ.wkLabel(this.value)"></div><button id="wk-btn" class="ghq-btn" onclick="GHQ.weeklyPackage()"><i class="fa-solid fa-box-archive"></i> Make weekly ZIP</button></div><button class="ghq-btn" style="margin-top:8px;width:100%" onclick="GHQ.pptReport(null, document.getElementById(\'wk-date\').value)"><i class="fa-solid fa-file-powerpoint"></i> Weekly report · PowerPoint</button><div class="ghq-note" id="wk-lbl">Week: ' + weekRange(ymdOf(new Date(now.getTime() - 7 * 864e5))).label + '</div><div class="ghq-note">One ZIP with every Excel file: week readings, NMAEYC HLP, tickets, PTW, LOTO, breakdowns, PR, spares, AMC, contracts, MIS, major work.</div>' : '');
     hdr.insertAdjacentElement('afterend', box);
   }
 
@@ -4046,7 +4061,7 @@
     Promise.all(pulls).then(function () {
       var evs = allEvents().filter(function (e) { return e.type === 'reading'; }), sh = buildPanelSheets(wk.st.getFullYear(), wk.st.getMonth(), evs, wk);
       if (sh.length) caps.push({ name: 'Readings_Week_' + wk.s + '_to_' + wk.e + '.xlsx', bytes: XlsxLite.build(sh) });
-      var steps = [run(function () { nmaeycHlp(mon); }, 8000), run(function () { window.exportTicketsToExcel(); }), run(function () { ptwTab = 'ptw'; ptwExcel(); }), run(function () { ptwTab = 'loto'; ptwExcel(); }), run(bdExcel), run(prExcel), run(spExcel, 12000), run(amcExcel, 15000), run(ctExcel), run(misExcel)];
+      var steps = [run(function () { nmaeycHlp(mon); }, 8000), run(function () { window.exportTicketsToExcel(); }), run(function () { ptwTab = 'ptw'; ptwExcel(); }), run(function () { ptwTab = 'loto'; ptwExcel(); }), run(bdExcel), run(prExcel), run(spExcel, 12000), run(amcExcel, 15000), run(ctExcel), run(misExcel), run(function () { pptReport(null, any); }, 10000)];
       Object.keys(OPS).forEach(function (k) { if (mwList(k).length) steps.push(run(function () { mwExcelAll(k); })); });
       return steps.reduce(function (p, f) { return p.then(f); }, Promise.resolve());
     }).catch(function () {}).then(function () {
@@ -4130,7 +4145,7 @@
       '<input type="month" id="rc-month" class="ghq-input" value="' + esc(RC_MON) + '" onchange="GHQ.rcMon(this.value)"><div class="ghq-note">Used for the items marked "month". The other Excel files are always the full current list.</div></div>' +
       '<div class="sub-section-box"><div class="sub-section-header"><i class="fa-solid fa-file-excel"></i> Excel files</div><div class="ghq-grid2">' + pptBtn + rcItems().map(btn).join('') + '</div></div>' +
       '<div class="sub-section-box"><div class="sub-section-header"><i class="fa-solid fa-box-archive"></i> Weekly package (Sunday – Saturday)</div><div class="ghq-grid2" style="align-items:end"><div><label class="ghq-lbl">Any date in the week</label><input type="date" id="rc-wk" class="ghq-input" value="' + esc(RC_DAY) + '" onchange="GHQ.rcDay(this.value)"></div>' +
-      '<button class="ghq-btn" id="rc-wk-btn" onclick="GHQ.rcRun(\'week\')"><i class="fa-solid fa-box-archive"></i> Make weekly ZIP</button></div><div class="ghq-note" id="rc-wk-lbl">Week: ' + esc(weekRange(RC_DAY).label) + '</div></div>';
+      '<button class="ghq-btn" id="rc-wk-btn" onclick="GHQ.rcRun(\'week\')"><i class="fa-solid fa-box-archive"></i> Make weekly ZIP</button></div><button class="ghq-btn" style="margin-top:8px;width:100%" onclick="GHQ.rcRun(\'wppt\')"><i class="fa-solid fa-file-powerpoint"></i> Weekly report · PowerPoint</button><div class="ghq-note" id="rc-wk-lbl">Week: ' + esc(weekRange(RC_DAY).label) + '</div></div>';
     var done = repItems.filter(function (r) { return r.status === 'Approved'; });
     h += '<div class="section-title"><span>Approved WSR / MMR</span><span style="color:var(--cyan)">' + done.length + '</span></div>' +
       (done.length ? done.map(function (r) {
@@ -4149,6 +4164,7 @@
   function rcPull() { return Promise.all([pullRep(), pullReports()].map(function (f) { return Promise.resolve(f).catch(function () {}); })); }
   function rcRun(key) {
     if (!rcIsAdmin()) { toast('Only Admin'); return; }
+    if (key === 'wppt') { pptReport(null, $('rc-wk') && $('rc-wk').value); return; }
     if (key === 'week') { weeklyPackage($('rc-wk') && $('rc-wk').value, $('rc-wk-btn')); return; }
     var mon = ($('rc-month') || {}).value || RC_MON;
     if (!/^\d{4}-\d{2}$/.test(mon)) { toast('Select a month'); return; }
@@ -4177,17 +4193,18 @@
   var PPT = { bg: '0F172A', card: '1E293B', gold: 'D4AF37', txt: 'E2E8F0', mut: '94A3B8', ok: '34D399', bad: 'F87171', cy: '22D3EE', warn: 'FBBF24' };
   function pptX(s) { return String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function pptCut(s, n) { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
-  function pptReport(monArg) {
+  function pptReport(monArg, weekAny) {
     if (!canDownload()) { toast('PPT download is for Admin / Engineer / RIL / PM / APM'); return; }
-    var mon = monArg || ($('mis-month') || {}).value || misMonth;
-    if (!/^\d{4}-\d{2}$/.test(mon)) { toast('Select a month'); return; }
+    var mon = monArg || ($('mis-month') || {}).value || misMonth, wk = null;
+    if (weekAny) { if (!/^\d{4}-\d{2}-\d{2}$/.test(weekAny)) { toast('Select a date'); return; } wk = weekRange(weekAny); }
+    else if (!/^\d{4}-\d{2}$/.test(mon)) { toast('Select a month'); return; }
     toast('Preparing PowerPoint…');
     Promise.all([bdPull(), ptwPull(), spPull(), Promise.resolve().then(function () { return LOCAL ? 0 : pullAll(); }).catch(function () {})].map(function (p) { return Promise.resolve(p).catch(function () {}); })).then(function () {
-      try { pptBuild(mon); } catch (e) { toast('PPT error: ' + (e && e.message || e)); }
+      try { pptBuild(mon, wk); } catch (e) { toast('PPT error: ' + (e && e.message || e)); }
     });
   }
-  function pptBuild(mon) {
-    var y = +mon.slice(0, 4), mo = +mon.slice(5, 7) - 1, label = new Date(y, mo, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), E = 914400, slides = [];
+  function pptBuild(mon, wk) {
+    var y = +mon.slice(0, 4), mo = +mon.slice(5, 7) - 1, label = wk ? wk.label : new Date(y, mo, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), E = 914400, slides = [], KIND = wk ? 'Weekly' : 'Monthly';
     var em = function (i) { return Math.round(i * E); }, id = 1;
     function fill(c) { return '<a:solidFill><a:srgbClr val="' + c + '"/></a:solidFill>'; }
     function box(x, yy, w, h, o) {                      // text box / tile; o: {text|paras, sz, b, c, bg, line, al, anchor}
@@ -4221,20 +4238,21 @@
       for (var i = 0; i < rows.length; i += per) slide(title + (i ? ' (cont.)' : ''), sub, table(0.5, 1.55, widths, [head].concat(rows.slice(i, i + per)), o));
     }
     // 1 — title
-    slides.push(box(0, 0, 13.333, 7.5, { bg: PPT.bg }) + box(0.8, 2.1, 11.7, 1.2, { text: 'GHQ Engineering O&M', sz: 48, b: 1, c: PPT.gold, anchor: 'ctr' }) + box(0.8, 3.3, 11.7, 0.8, { text: 'Monthly Report · ' + label, sz: 28, c: PPT.txt }) +
+    slides.push(box(0, 0, 13.333, 7.5, { bg: PPT.bg }) + box(0.8, 2.1, 11.7, 1.2, { text: 'GHQ Engineering O&M', sz: 48, b: 1, c: PPT.gold, anchor: 'ctr' }) + box(0.8, 3.3, 11.7, 0.8, { text: KIND + ' Report · ' + label, sz: 28, c: PPT.txt }) +
       box(0.8, 4.3, 11.7, 0.5, { text: 'Electrical · HVAC · Plumbing · Civil · VT — operations, utilities, PPM, breakdowns and approvals', sz: 14, c: PPT.mut }) + box(0.8, 6.6, 11.7, 0.4, { text: 'Generated ' + new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + (session ? ' · ' + session.name : ''), sz: 11, c: PPT.mut }));
     // 2 — utilities
-    var list = misCons(y, mo), U = misUtil(list), body = '';
+    var list = wk ? misConsR(wk.s, wk.e) : misCons(y, mo), U = misUtil(list), body = '';
     U.forEach(function (s, i) { body += box(0.5, 1.5 + i * 2.7, 12.3, 0.4, { text: s.site + ' · consumption', sz: 16, b: 1, c: PPT.cy }) + tiles(s.rows.map(function (r) { return [r[0] + (r[1] ? ' (' + r[1] + ')' : ''), r[2] === null ? '—' : r[2].toLocaleString(undefined, { maximumFractionDigits: 2 })]; }), 0.5, 1.95 + i * 2.7, 0, 1.45, 4); });
     slide('Utilities consumption', label, body);
     // 3 — operations summary
-    var ops = misOps(mon); body = ''; var oy = 1.5;
+    var inM = wk ? function (d) { var k = String(d || '').slice(0, 10); return k >= wk.s && k <= wk.e; } : function (d) { return String(d || '').slice(0, 7) === mon; }, ops = misOps(inM); body = ''; var oy = 1.5;
     ops.forEach(function (g, i) { var col = i % 2, row = Math.floor(i / 2); body += box(0.5 + col * 6.25, 1.5 + row * 1.85, 6.05, 1.65, { bg: PPT.card, line: '334155' }) + box(0.65 + col * 6.25, 1.55 + row * 1.85, 5.8, 0.38, { text: g[0], sz: 14, b: 1, c: PPT.gold }) + g[1].map(function (r, k) { var w = 5.8 / g[1].length; return box(0.65 + col * 6.25 + k * w, 1.95 + row * 1.85, w, 1.1, { paras: [{ t: String(r[1]), sz: 26, b: 1, c: PPT.txt, al: 'ctr' }, { t: r[0], sz: 10, c: PPT.mut, al: 'ctr' }], anchor: 'ctr' }); }).join(''); });
     slide('Operations summary', label, body);
     // 4 — PPM status
-    var M = monthTasks(y, mo), today = parseYmd(ymdOf(new Date())), CATS = { elec: 'Electrical', hvac: 'HVAC', plumb: 'Plumbing' }, by = {}, tot = { done: 0, due: 0, over: 0, wait: 0 };
+    var today = parseYmd(ymdOf(new Date())), CATS = { elec: 'Electrical', hvac: 'HVAC', plumb: 'Plumbing' }, by = {}, tot = { done: 0, due: 0, over: 0, wait: 0 };
     Object.keys(CATS).forEach(function (k) { by[k] = { done: 0, due: 0, over: 0, wait: 0 }; });
-    Object.keys(M).forEach(function (d) { var dt = new Date(y, mo, +d, 12); M[d].forEach(function (t) { var c = by[t.e.cat]; if (!c) return; var k = t.kind === 'done' ? 'done' : t.kind === 'wait' ? 'wait' : parseYmd(ymdOf(dt)) < today ? 'over' : 'due'; c[k]++; tot[k]++; }); });
+    var mths = wk ? [[wk.st.getFullYear(), wk.st.getMonth()], [wk.en.getFullYear(), wk.en.getMonth()]] : [[y, mo]]; if (wk && mths[0][1] === mths[1][1]) mths.pop();
+    mths.forEach(function (ym) { var M = monthTasks(ym[0], ym[1]); Object.keys(M).forEach(function (d) { var dt = new Date(ym[0], ym[1], +d, 12); if (wk && (ymdOf(dt) < wk.s || ymdOf(dt) > wk.e)) return; M[d].forEach(function (t) { var c = by[t.e.cat]; if (!c) return; var k = t.kind === 'done' ? 'done' : t.kind === 'wait' ? 'wait' : parseYmd(ymdOf(dt)) < today ? 'over' : 'due'; c[k]++; tot[k]++; }); }); });
     var pr = Object.keys(CATS).map(function (k) { var c = by[k], t = c.done + c.due + c.over + c.wait; return [CATS[k], String(t), { t: String(c.done), c: PPT.ok }, String(c.due), { t: String(c.over), c: c.over ? PPT.bad : PPT.txt }, String(c.wait)]; });
     var tt = tot.done + tot.due + tot.over + tot.wait; pr.push([{ t: 'Total', c: PPT.gold }, { t: String(tt), c: PPT.gold }, { t: String(tot.done), c: PPT.ok }, String(tot.due), { t: String(tot.over), c: tot.over ? PPT.bad : PPT.txt }, String(tot.wait)]);
     slide('PPM status', label + ' · scheduled preventive maintenance', tiles([['Total', tt, PPT.txt], ['Done', tot.done, PPT.ok], ['Pending (due)', tot.due, PPT.warn], ['Overdue', tot.over, tot.over ? PPT.bad : PPT.ok], ['Waiting approval', tot.wait, PPT.cy]], 0.5, 1.5, 0, 1.4, 5) + table(0.5, 3.4, [3.6, 1.7, 1.7, 1.7, 1.7, 1.93], [['Department', 'Total', 'Done', 'Due', 'Overdue', 'Waiting']].concat(pr), { sz: 14, rh: 0.5, al: ['l', 'ctr', 'ctr', 'ctr', 'ctr', 'ctr'] }));
@@ -4243,7 +4261,7 @@
     var prow = Object.keys(byP).map(function (k) { var arr = byP[k], t = 0; arr.forEach(function (m) { if (m.cons !== null) t += m.cons; }); return [arr[0].panel, ((READ[arr[0].kind] || {}).label || arr[0].kind), String(arr.length), fmtN(Math.round(t * 100) / 100, arr[0].unit)]; });
     paged('Panel-wise consumption', label, [5.2, 2.8, 1.5, 2.83], ['Panel', 'Type', 'Feeders', 'Consumption'], prow, { sz: 12, al: ['l', 'l', 'ctr', 'r'] }, 12);
     // 6 — breakdowns
-    var inM = function (d) { return String(d || '').slice(0, 7) === mon; }, bd = bdCache.filter(function (x) { return inM(x.date); });
+    var bd = bdCache.filter(function (x) { return inM(x.date); });
     paged('Breakdowns', label + ' · ' + bd.length + ' incident' + (bd.length === 1 ? '' : 's'), [1.5, 1.2, 2.5, 4.2, 1.5, 1.43], ['Incident', 'Date', 'Equipment', 'Issue', 'Downtime (min)', 'Status'], bd.map(function (x) { return [pptCut(x.id, 14), fmtDate(x.date, x.date), pptCut(x.equip, 28), pptCut(x.issue, 60), String(x.mins || ''), { t: x.status || '', c: x.status === 'Closed' ? PPT.ok : PPT.warn }]; }), { sz: 11 }, 10);
     // 7 — tickets
     var tk = ticketDatabase.filter(function (t) { return inM(t.date); });
@@ -4277,7 +4295,7 @@
       add('ppt/slides/_rels/slide' + (i + 1) + '.xml.rels', H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + REL + '/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>');
     });
     var ents = files.map(function (f) { var b = enc.encode(f.s); return { name: f.n, method: 0, crc: crc32b(b), csize: b.length, usize: b.length, raw: b }; });
-    saveBytes('GHQ_OM_Report_' + mon + '.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', zipWrite(ents)).then(function () { toast('✔ PowerPoint ready · ' + slides.length + ' slides'); });
+    saveBytes(wk ? 'GHQ_OM_Weekly_' + wk.s + '_to_' + wk.e + '.pptx' : 'GHQ_OM_Report_' + mon + '.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', zipWrite(ents)).then(function () { toast('✔ PowerPoint ready · ' + slides.length + ' slides'); });
   }
 
   window.GHQ = {
