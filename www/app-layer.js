@@ -6,7 +6,7 @@
   var API = (CFG.API_URL && !/PASTE/.test(CFG.API_URL)) ? CFG.API_URL : '';
   var LOCAL = !API;
   var BUILD = window.__GHQ_CACHED || window.GHQ_BUILD || 'dev';
-  var VERSION = 'v8.20 · build ' + BUILD;
+  var VERSION = 'v8.30 · build ' + BUILD;
   var NOT_CONFIGURED = LOCAL && !CFG.LOCAL_TEST;       // release app without a server URL must NOT silently run offline
 
   /* ---------- tiny helpers ---------- */
@@ -847,7 +847,7 @@
   function renderMis() {
     var el = $('mis-body'); if (!el) return;
     var y = +misMonth.slice(0, 4), mo = +misMonth.slice(5, 7) - 1, list = misCons(y, mo), u = misUtil(list);
-    var h = '<div class="ghq-grid2" style="margin-bottom:8px"><input id="mis-month" type="month" class="ghq-input" value="' + misMonth + '" onchange="GHQ.misSet(this.value)">' + (canDownload() ? '<button class="btn-gold-solid" onclick="GHQ.misExcel()"><i class="fa-solid fa-file-excel"></i> Download Excel</button>' : '<span></span>') + '</div>';
+    var h = '<div class="ghq-grid2" style="margin-bottom:8px"><input id="mis-month" type="month" class="ghq-input" value="' + misMonth + '" onchange="GHQ.misSet(this.value)">' + (canDownload() ? '<button class="btn-gold-solid" onclick="GHQ.misExcel()"><i class="fa-solid fa-file-excel"></i> Excel</button><button class="btn-gold-solid" onclick="GHQ.pptReport()"><i class="fa-solid fa-file-powerpoint"></i> PPT report</button>' : '<span></span>') + '</div>';
     u.forEach(function (s) {
       h += '<div class="section-title"><span>' + s.site + ' · consumption</span></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' + s.rows.map(function (r) { return '<div class="op-item-card" style="flex:1;min-width:45%;text-align:center;padding:8px"><div style="font-size:.64rem;color:var(--text-muted)">' + r[0].toUpperCase() + '</div><div style="font-size:1.05rem;font-weight:700;color:var(--gold-light)">' + esc(fmtN(r[2], r[1])) + '</div></div>'; }).join('') + '</div>';
     });
@@ -1471,6 +1471,7 @@
       if (id === 'screen-mis') { renderMis(); Promise.all([bdPull(), ptwPull(), spPull(), Promise.resolve().then(function () { return LOCAL ? 0 : pullAll(); }).catch(function () {})]).then(renderMis, renderMis); }
       if (id === 'screen-pr') { renderPr(); prBusy = true; prPull().then(function () { prBusy = false; renderPr(); }); }
       if (id === 'screen-apr') { renderApr(); aprPull().then(renderApr); }
+      if (id === 'screen-rc') { renderRc(); rcPull().then(renderRc); }
       if (id === 'screen-ho') { renderHo(); hoPull(); }
       if (id === 'screen-bd') { renderBd(); bdBusy = true; bdPull().then(function () { bdBusy = false; renderBd(); }); }
       if (id === 'screen-ptw') { renderPtw(); ptwBusy = true; ptwPull().then(function () { ptwBusy = false; renderPtw(); }); }
@@ -2279,7 +2280,7 @@
     ensureScreens(); injectMenus(); injectPr(); paintPrMenu(); injectReportBox(); injectFeederBox();
     document.querySelectorAll('.btn-excel-gen[onclick*="exportTicketsToExcel"]').forEach(function (b) { b.style.display = canDownload() ? '' : 'none'; });
     rebuild(); updatePill(); injectPpmAdd();
-    try { injectOps(); injectHo(); hoMenu(); paintHoDash(); injectApr(); } catch (e) {}
+    try { injectOps(); injectHo(); hoMenu(); paintHoDash(); injectApr(); injectRc(); } catch (e) {}
     var NP = natNotify(); if (NP) { try { NP.ask().catch(function () {}); } catch (e) {} notifyCfg(null); }
     navStack = ['screen-dashboard'];
     openModule('screen-dashboard');
@@ -3657,6 +3658,7 @@
     var scr = $('screen-ppm'), hdr = scr && scr.querySelector('.op-screen-header'); if (!hdr || $('ppm-rep-btn')) return;
     var b = document.createElement('button'); b.id = 'ppm-rep-btn'; b.className = 'btn-gold-solid'; b.style.cssText = 'margin-left:auto;font-size:.72rem;padding:5px 10px'; b.textContent = '📊 PPM Report'; b.onclick = function () { ppmReport(); };
     hdr.appendChild(b);
+    if (canDownload() && !$('ppm-xl-btn')) { var x = document.createElement('button'); x.id = 'ppm-xl-btn'; x.className = 'btn-gold-solid'; x.style.cssText = 'margin-left:6px;font-size:.72rem;padding:5px 10px'; x.textContent = '📥 Excel'; x.onclick = function () { ppmExcel(); }; hdr.appendChild(x); }
   }
   function ppmReport(y, mo) {
     var n = new Date(); if (y == null) { y = ppmRepM ? ppmRepM.y : n.getFullYear(); mo = ppmRepM ? ppmRepM.m : n.getMonth(); }
@@ -4026,12 +4028,12 @@
     var d = parseYmd(any), st = new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay()), en = new Date(st.getFullYear(), st.getMonth(), st.getDate() + 6), f = function (x) { return x.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); };
     return { st: st, en: en, n: 7, label: f(st) + ' – ' + f(en), s: ymdOf(st), e: ymdOf(en) };
   }
-  function weeklyPackage() {
+  function weeklyPackage(dateArg, btnArg) {
     if (!session || session.role !== 'admin') { toast('Only Admin can make the weekly package'); return; }
-    var any = ($('wk-date') || {}).value; if (!/^\d{4}-\d{2}-\d{2}$/.test(any || '')) { toast('Select a date'); return; }
+    var any = dateArg || ($('wk-date') || {}).value; if (!/^\d{4}-\d{2}-\d{2}$/.test(any || '')) { toast('Select a date'); return; }
     if (typeof DecompressionStream === 'undefined') { toast('Please update Android System WebView / Chrome'); return; }
     if (!navigator.onLine) { toast('Internet required'); return; }
-    var wk = weekRange(any), mon = wk.e.slice(0, 7), caps = [], realSave = saveBytes, saved = { ptwTab: ptwTab, misMonth: misMonth }, btn = $('wk-btn');
+    var wk = weekRange(any), mon = wk.e.slice(0, 7), caps = [], realSave = saveBytes, saved = { ptwTab: ptwTab, misMonth: misMonth }, btn = btnArg || $('wk-btn');
     if (btn) { btn.disabled = true; btn.textContent = 'Preparing…'; }
     toast('Preparing weekly package… keep the app open');
     var wait = function (n0, ms) { return new Promise(function (res) { var t0 = Date.now(), iv = setInterval(function () { if (caps.length > n0 || Date.now() - t0 > ms) { clearInterval(iv); res(); } }, 150); }); };
@@ -4058,7 +4060,228 @@
       return realSave('GHQ_Weekly_' + wk.s + '_to_' + wk.e + '.zip', 'application/zip', zipWrite(ents)).then(function () { toast('✔ ' + ents.length + ' Excel files in the ZIP'); });
     });
   }
+
+  /* ---------- PPM calendar Excel (month-wise) ---------- */
+  function ppmExcel(y, mo) {
+    if (!canDownload()) { toast('Excel download is for Admin / Engineer / RIL / PM / APM'); return; }
+    var ys = $('cal-year-select'), ms = $('cal-month-select');
+    if (y == null) { y = ys ? +ys.value : new Date().getFullYear(); mo = ms ? +ms.value : new Date().getMonth(); }
+    var M = monthTasks(y, mo), today = parseYmd(ymdOf(new Date())), nd = new Date(y, mo + 1, 0).getDate(), CAT = { elec: 'Electrical', hvac: 'HVAC', plumb: 'Plumbing' };
+    var H = function (t) { return { v: t, s: 1 }; }, DN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    var stOf = function (t, d) { if (t.kind === 'done') return 'Done'; if (t.kind === 'wait') return 'Waiting approval'; return parseYmd(ymdOf(d)) < today ? 'Overdue' : 'Due'; };
+    var list = [['Date', 'Day', 'Department', 'Equipment', 'Tag', 'Location', 'Frequency', 'Team', 'Status'].map(H)], tot = { Done: 0, Due: 0, Overdue: 0, 'Waiting approval': 0 };
+    var days = Object.keys(M).map(Number).sort(function (a, b) { return a - b; });
+    days.forEach(function (dd) {
+      var d = new Date(y, mo, dd, 12);
+      M[dd].slice().sort(function (a, b) { return (a.e.cat + a.e.name) < (b.e.cat + b.e.name) ? -1 : 1; }).forEach(function (t) {
+        var st = stOf(t, d); tot[st]++;
+        list.push([fmtDate(ymdOf(d), ''), DN[d.getDay()], CAT[t.e.cat] || t.e.cat, t.e.name, t.e.tag || '', t.e.loc || '', t.e.freq || '', t.e.team || '', st]);
+      });
+    });
+    var head = [H('Department'), H('Equipment'), H('Tag'), H('Frequency')], dayHdr = [];
+    for (var k = 1; k <= nd; k++) dayHdr.push(H(k + ' ' + DN[new Date(y, mo, k, 12).getDay()]));
+    var grid = [head.concat(dayHdr)], byEq = {};
+    days.forEach(function (dd) { var d = new Date(y, mo, dd, 12); M[dd].forEach(function (t) { var key = t.i + '|' + t.e.name; (byEq[key] = byEq[key] || { e: t.e, d: {} }).d[dd] = stOf(t, d); }); });
+    Object.keys(byEq).sort(function (a, b) { var x = byEq[a].e, z = byEq[b].e; return (x.cat + x.name) < (z.cat + z.name) ? -1 : 1; }).forEach(function (key) {
+      var q = byEq[key], r = [CAT[q.e.cat] || q.e.cat, q.e.name, q.e.tag || '', q.e.freq || ''];
+      for (var k2 = 1; k2 <= nd; k2++) { var v = q.d[k2]; r.push(v === 'Done' ? '✔' : v === 'Overdue' ? '!' : v === 'Waiting approval' ? '⏳' : v === 'Due' ? '●' : ''); }
+      grid.push(r);
+    });
+    var sum = [[H('Status'), H('Count')], ['Done', tot.Done], ['Due', tot.Due], ['Overdue', tot.Overdue], ['Waiting approval', tot['Waiting approval']], ['Total', tot.Done + tot.Due + tot.Overdue + tot['Waiting approval']],
+      ['', ''], ['Legend', '✔ Done · ● Due · ! Overdue · ⏳ Waiting approval']];
+    var gc = [14, 34, 14, 12]; for (var q2 = 0; q2 < nd; q2++) gc.push(6);
+    var tag = y + '-' + p2(mo + 1);
+    saveBytes('PPM_Calendar_' + tag + '.xlsx', XLSX_MIME, XlsxLite.build([
+      { name: 'PPM List', cols: [12, 6, 12, 34, 14, 26, 12, 18, 16], rows: list, freeze: true },
+      { name: 'Calendar', cols: gc, rows: grid, freeze: true },
+      { name: 'Summary', cols: [20, 44], rows: sum }]));
+    toast('PPM calendar Excel · ' + (list.length - 1) + ' tasks');
+  }
+
+  /* ---------- Reports Centre (Admin only): every report download in one place ---------- */
+  var rcBusy = null;
+  function rcIsAdmin() { return !!session && session.role === 'admin'; }
+  function injectRc() {
+    if (!rcIsAdmin()) { Array.prototype.forEach.call(document.querySelectorAll('#menu-rc'), function (n) { n.remove(); }); return; }
+    if (!$('screen-rc')) {
+      var anchor = $('screen-apr') || $('screen-ho') || $('screen-dlog'); if (!anchor) return;
+      anchor.insertAdjacentHTML('afterend', '<section class="screen-view" id="screen-rc"><div class="op-screen-header"><button class="op-back-btn" onclick="openModule(\'screen-dashboard\')"><i class="fa-solid fa-arrow-left"></i> Dashboard</button><div class="op-title-area" style="text-align:right"><h2>Reports Centre</h2><p>All downloads · Admin</p></div></div><div id="rc-body" style="padding:0 0 80px"></div></section>');
+    }
+    if (!$('menu-rc')) {
+      var ref = $('menu-apr') || null, html = '<div class="menu-item" id="menu-rc" onclick="openModule(\'screen-rc\')"><i class="fa-solid fa-folder-open"></i><span>Reports Centre</span></div>';
+      if (!ref) Array.prototype.forEach.call(document.querySelectorAll('.menu-item'), function (el) { if (/Handover/i.test(el.textContent)) ref = el; });
+      if (ref) ref.insertAdjacentHTML('afterend', html); else { var m = document.querySelector('.sidebar-menu'); if (m) m.insertAdjacentHTML('beforeend', html); }
+    }
+  }
+  var RC_MON = '', RC_DAY = '';
+  function rcItems() {
+    return [['Readings (panel-wise)', 'readings', 1], ['NMAEYC HLP (client format)', 'nm', 1], ['PPM Calendar', 'ppm', 1], ['Spares & Consumables', 'sp', 1], ['AMC PPM', 'amc', 1], ['MIS', 'mis', 1],
+      ['E-Tickets', 'tix', 0], ['PTW Register', 'ptw', 0], ['LOTO Register', 'loto', 0], ['Equipment Breakdown', 'bd', 0], ['PR Tracker', 'pr', 0], ['DLP / AMC / Inspection', 'ct', 0]]
+      .concat(Object.keys(OPS).map(function (k) { return ['Major Work · ' + OPS[k].name, 'mw:' + k, 0]; }));
+  }
+  function renderRc() {
+    var el = $('rc-body'); if (!el) return;
+    if (!rcIsAdmin()) { el.innerHTML = '<div class="ghq-note">Only Admin can open the Reports Centre.</div>'; return; }
+    var now = new Date(), cur = now.getFullYear() + '-' + p2(now.getMonth() + 1), pw = new Date(now.getTime() - 7 * 864e5);
+    RC_MON = RC_MON || cur; RC_DAY = RC_DAY || ymdOf(pw);
+    var pptBtn = '<button class="ghq-btn" style="font-size:.8rem;padding:10px 6px;grid-column:1/-1" onclick="GHQ.rcRun(\'ppt\')"><i class="fa-solid fa-file-powerpoint"></i> Full monthly report · PowerPoint</button>';
+    var btn = function (i) { return '<button class="ghq-btn" style="font-size:.74rem;padding:8px 6px" onclick="GHQ.rcRun(\'' + i[1] + '\')"><i class="fa-solid fa-file-excel"></i> ' + esc(i[0]) + (i[2] ? ' <span style="opacity:.7">· month</span>' : '') + '</button>'; };
+    var h = '<div class="sub-section-box"><div class="sub-section-header"><i class="fa-solid fa-calendar"></i> Month</div>' +
+      '<input type="month" id="rc-month" class="ghq-input" value="' + esc(RC_MON) + '" onchange="GHQ.rcMon(this.value)"><div class="ghq-note">Used for the items marked "month". The other Excel files are always the full current list.</div></div>' +
+      '<div class="sub-section-box"><div class="sub-section-header"><i class="fa-solid fa-file-excel"></i> Excel files</div><div class="ghq-grid2">' + pptBtn + rcItems().map(btn).join('') + '</div></div>' +
+      '<div class="sub-section-box"><div class="sub-section-header"><i class="fa-solid fa-box-archive"></i> Weekly package (Sunday – Saturday)</div><div class="ghq-grid2" style="align-items:end"><div><label class="ghq-lbl">Any date in the week</label><input type="date" id="rc-wk" class="ghq-input" value="' + esc(RC_DAY) + '" onchange="GHQ.rcDay(this.value)"></div>' +
+      '<button class="ghq-btn" id="rc-wk-btn" onclick="GHQ.rcRun(\'week\')"><i class="fa-solid fa-box-archive"></i> Make weekly ZIP</button></div><div class="ghq-note" id="rc-wk-lbl">Week: ' + esc(weekRange(RC_DAY).label) + '</div></div>';
+    var done = repItems.filter(function (r) { return r.status === 'Approved'; });
+    h += '<div class="section-title"><span>Approved WSR / MMR</span><span style="color:var(--cyan)">' + done.length + '</span></div>' +
+      (done.length ? done.map(function (r) {
+        return '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">' + esc(r.no) + '</span><span style="font-size:.72rem;color:#34d399">✔ Approved</span></div><div class="op-item-title">' + esc(fmtDate(r.start, r.start) + (r.end ? ' → ' + fmtDate(r.end, r.end) : '')) + '</div>' +
+          '<div class="op-item-foot"><span></span>' + (r.files ? '<span style="display:flex;gap:6px"><button class="btn-gold-outline" onclick="GHQ.repDl(\'' + esc(r.no) + '\',\'xlsx\')">Excel</button><button class="btn-gold-solid" onclick="GHQ.repDl(\'' + esc(r.no) + '\',\'pdf\')">PDF</button></span>' : '<span style="font-size:.72rem;color:#f87171">Files not created yet</span>') + '</div></div>';
+      }).join('') : '<div class="ghq-note">No approved report yet.</div>');
+    var pm = ppmReports.filter(function (r) { return String(r.date).slice(0, 7) === RC_MON && r.id; });
+    h += '<div class="section-title"><span>Approved PPM checklists (PDF) · ' + esc(RC_MON) + '</span><span style="color:var(--cyan)">' + pm.length + '</span></div>' +
+      (pm.length ? pm.map(function (r) {
+        return '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">PDF</span><span style="font-size:.72rem;color:var(--text-muted)">' + esc(fmtDate(r.date, r.date)) + '</span></div><div class="op-item-title">' + esc(r.eq) + (r.tag ? ' <span style="color:var(--cyan);font-size:.72rem">[' + esc(r.tag) + ']</span>' : '') + '</div>' +
+          '<div class="op-item-foot"><span class="op-item-desc">' + esc(r.no || '') + '</span><button class="btn-gold-solid" onclick="GHQ.ppmPdf(\'' + esc(r.id) + '\')">Download PDF</button></div></div>';
+      }).join('') : '<div class="ghq-note">No approved checklist PDF in this month.</div>') +
+      '<button class="ghq-btn ghost" style="margin-top:8px" onclick="GHQ.rcRefresh()">↻ Refresh lists</button>';
+    var keepScroll = el.scrollTop; el.innerHTML = h; el.scrollTop = keepScroll;
+  }
+  function rcPull() { return Promise.all([pullRep(), pullReports()].map(function (f) { return Promise.resolve(f).catch(function () {}); })); }
+  function rcRun(key) {
+    if (!rcIsAdmin()) { toast('Only Admin'); return; }
+    if (key === 'week') { weeklyPackage($('rc-wk') && $('rc-wk').value, $('rc-wk-btn')); return; }
+    var mon = ($('rc-month') || {}).value || RC_MON;
+    if (!/^\d{4}-\d{2}$/.test(mon)) { toast('Select a month'); return; }
+    var y = +mon.slice(0, 4), mo = +mon.slice(5, 7) - 1;
+    var amcIn = $('amc-month'), tmpA = null, amcOld = amcIn ? amcIn.value : '', repIn = $('rep-month'), tmpR = null, repOld = repIn ? repIn.value : '';
+    if (rcBusy) { rcBusy.t = clearTimeout(rcBusy.t); }
+    var oldSp = rcBusy ? rcBusy.sp : spMonth, oldMis = rcBusy ? rcBusy.mis : misMonth, oldTab = rcBusy ? rcBusy.tab : ptwTab; rcBusy = { sp: oldSp, mis: oldMis, tab: oldTab };
+    if (!amcIn) { tmpA = document.createElement('input'); tmpA.id = 'amc-month'; tmpA.type = 'hidden'; document.body.appendChild(tmpA); amcIn = tmpA; }
+    if (!repIn) { tmpR = document.createElement('input'); tmpR.id = 'rep-month'; tmpR.type = 'hidden'; document.body.appendChild(tmpR); repIn = tmpR; }
+    amcIn.value = mon; repIn.value = mon; spMonth = mon; misMonth = mon;
+    var restore = function () { spMonth = oldSp; misMonth = oldMis; ptwTab = oldTab; var a2 = $('amc-month'), r2 = $('rep-month'); if (tmpA) { if (a2 === tmpA) tmpA.remove(); } else if (a2) a2.value = amcOld; if (tmpR) { if (r2 === tmpR) tmpR.remove(); } else if (r2) r2.value = repOld; rcBusy = null; };
+    var pre = Promise.resolve();
+    if (/^(ptw|loto)$/.test(key)) pre = Promise.resolve(ptwPull()); else if (key === 'bd') pre = Promise.resolve(bdPull()); else if (key === 'pr') pre = Promise.resolve(prPull()); else if (key === 'sp') pre = Promise.resolve(spPull());
+    else if (key === 'ct' || key === 'amc' || key === 'mis') pre = Promise.all([bdPull(), ptwPull(), spPull()]);
+    toast('Preparing…');
+    pre.catch(function () {}).then(function () {
+      try {
+        if (key === 'ppt') pptReport(mon); else if (key === 'readings') monthlyReport(); else if (key === 'nm') nmaeycHlp(mon); else if (key === 'ppm') ppmExcel(y, mo); else if (key === 'sp') spExcel(); else if (key === 'amc') amcExcel(); else if (key === 'mis') misExcel();
+        else if (key === 'tix') window.exportTicketsToExcel(); else if (key === 'ptw') { ptwTab = 'ptw'; ptwExcel(); } else if (key === 'loto') { ptwTab = 'loto'; ptwExcel(); }
+        else if (key === 'bd') bdExcel(); else if (key === 'pr') prExcel(); else if (key === 'ct') ctExcel(); else if (key.indexOf('mw:') === 0) mwExcelAll(key.slice(3));
+      } catch (e) { toast('Error: ' + (e && e.message || e)); }
+      rcBusy.t = setTimeout(restore, 15000);
+    });
+  }
+  /* ---------- Monthly report as PowerPoint (.pptx) — built inside the app, no library ---------- */
+  var PPT = { bg: '0F172A', card: '1E293B', gold: 'D4AF37', txt: 'E2E8F0', mut: '94A3B8', ok: '34D399', bad: 'F87171', cy: '22D3EE', warn: 'FBBF24' };
+  function pptX(s) { return String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function pptCut(s, n) { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  function pptReport(monArg) {
+    if (!canDownload()) { toast('PPT download is for Admin / Engineer / RIL / PM / APM'); return; }
+    var mon = monArg || ($('mis-month') || {}).value || misMonth;
+    if (!/^\d{4}-\d{2}$/.test(mon)) { toast('Select a month'); return; }
+    toast('Preparing PowerPoint…');
+    Promise.all([bdPull(), ptwPull(), spPull(), Promise.resolve().then(function () { return LOCAL ? 0 : pullAll(); }).catch(function () {})].map(function (p) { return Promise.resolve(p).catch(function () {}); })).then(function () {
+      try { pptBuild(mon); } catch (e) { toast('PPT error: ' + (e && e.message || e)); }
+    });
+  }
+  function pptBuild(mon) {
+    var y = +mon.slice(0, 4), mo = +mon.slice(5, 7) - 1, label = new Date(y, mo, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), E = 914400, slides = [];
+    var em = function (i) { return Math.round(i * E); }, id = 1;
+    function fill(c) { return '<a:solidFill><a:srgbClr val="' + c + '"/></a:solidFill>'; }
+    function box(x, yy, w, h, o) {                      // text box / tile; o: {text|paras, sz, b, c, bg, line, al, anchor}
+      o = o || {}; var paras = o.paras || [{ t: o.text || '', sz: o.sz, b: o.b, c: o.c }];
+      var ps = paras.map(function (p) { return '<a:p><a:pPr algn="' + (p.al || o.al || 'l') + '"/>' + (p.t === '' ? '' : '<a:r><a:rPr lang="en-US" sz="' + Math.round((p.sz || o.sz || 14) * 100) + '" b="' + ((p.b != null ? p.b : o.b) ? 1 : 0) + '" dirty="0">' + fill(p.c || o.c || PPT.txt) + '<a:latin typeface="Calibri"/></a:rPr><a:t>' + pptX(p.t) + '</a:t></a:r>') + '<a:endParaRPr lang="en-US" sz="' + Math.round((p.sz || o.sz || 14) * 100) + '"/></a:p>'; }).join('');
+      return '<p:sp><p:nvSpPr><p:cNvPr id="' + (++id) + '" name="Box ' + id + '"/><p:cNvSpPr' + (o.bg || o.line ? '' : ' txBox="1"') + '/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="' + em(x) + '" y="' + em(yy) + '"/><a:ext cx="' + em(w) + '" cy="' + em(h) + '"/></a:xfrm><a:prstGeom prst="' + (o.bg || o.line ? 'roundRect' : 'rect') + '"><a:avLst>' + (o.bg || o.line ? '<a:gd name="adj" fmla="val 8000"/>' : '') + '</a:avLst></a:prstGeom>' + (o.bg ? fill(o.bg) : '<a:noFill/>') + (o.line ? '<a:ln w="12700">' + fill(o.line) + '</a:ln>' : '<a:ln><a:noFill/></a:ln>') + '</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="91440" rIns="91440" tIns="45720" bIns="45720" anchor="' + (o.anchor || 't') + '"><a:normAutofit/></a:bodyPr><a:lstStyle/>' + ps + '</p:txBody></p:sp>';
+    }
+    function table(x, yy, widths, rows, o) {            // rows[0] = header; every cell is text; o: {sz, rh}
+      o = o || {}; var sz = Math.round((o.sz || 11) * 100), rh = o.rh || 0.36, W = widths.reduce(function (a, b) { return a + b; }, 0);
+      var trs = rows.map(function (r, ri) {
+        var hd = ri === 0; return '<a:tr h="' + em(rh) + '">' + r.map(function (c, ci) {
+          var col = hd ? PPT.bg : (c && c.c) || PPT.txt, txt = c && typeof c === 'object' ? c.t : c;
+          return '<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="' + (o.al && o.al[ci] || 'l') + '"/><a:r><a:rPr lang="en-US" sz="' + sz + '" b="' + (hd ? 1 : 0) + '" dirty="0">' + fill(col) + '<a:latin typeface="Calibri"/></a:rPr><a:t>' + pptX(txt) + '</a:t></a:r></a:p></a:txBody><a:tcPr marL="72000" marR="72000" marT="36000" marB="36000" anchor="ctr"><a:lnB w="6350">' + fill('334155') + '</a:lnB>' + fill(hd ? PPT.gold : ri % 2 ? PPT.card : '17233A') + '</a:tcPr></a:tc>';
+        }).join('') + '</a:tr>';
+      }).join('');
+      return '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="' + (++id) + '" name="Table ' + id + '"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="' + em(x) + '" y="' + em(yy) + '"/><a:ext cx="' + em(W) + '" cy="' + em(rh * rows.length) + '"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1"/><a:tblGrid>' + widths.map(function (w) { return '<a:gridCol w="' + em(w) + '"/>'; }).join('') + '</a:tblGrid>' + trs + '</a:tbl></a:graphicData></a:graphic></p:graphicFrame>';
+    }
+    function slide(title, sub, body) {
+      var n = slides.length + 1;
+      slides.push(box(0.5, 0.28, 11.6, 0.7, { text: title, sz: 28, b: 1, c: PPT.gold, anchor: 'ctr' }) + (sub ? box(0.5, 0.92, 11.6, 0.35, { text: sub, sz: 12, c: PPT.mut }) : '') +
+        '<p:sp><p:nvSpPr><p:cNvPr id="' + (++id) + '" name="Rule"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="' + em(0.5) + '" y="' + em(1.3) + '"/><a:ext cx="' + em(12.33) + '" cy="' + em(0.03) + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>' + fill(PPT.gold) + '<a:ln><a:noFill/></a:ln></p:spPr></p:sp>' +
+        body + box(0.5, 7.0, 12.3, 0.35, { text: 'GHQ Engineering O&M · ' + label + ' · Page ' + n, sz: 10, c: PPT.mut }));
+    }
+    function tiles(items, x0, y0, w, h, per) {          // items: [[label, value, color]]
+      var gap = 0.2, cw = (12.33 - gap * (per - 1)) / per, out = '';
+      items.forEach(function (it, i) { var c = i % per, r = Math.floor(i / per); out += box(x0 + c * (cw + gap), y0 + r * (h + gap), cw, h, { bg: PPT.card, line: '334155', paras: [{ t: String(it[1]), sz: 30, b: 1, c: it[2] || PPT.gold, al: 'ctr' }, { t: it[0], sz: 12, c: PPT.mut, al: 'ctr' }], anchor: 'ctr' }); });
+      return out;
+    }
+    function paged(title, sub, widths, head, rows, o, per) {   // long tables: continue on the next slide
+      per = per || 11; if (!rows.length) { slide(title, sub, box(0.5, 1.6, 12.3, 0.6, { text: 'No data for this month.', sz: 16, c: PPT.mut })); return; }
+      for (var i = 0; i < rows.length; i += per) slide(title + (i ? ' (cont.)' : ''), sub, table(0.5, 1.55, widths, [head].concat(rows.slice(i, i + per)), o));
+    }
+    // 1 — title
+    slides.push(box(0, 0, 13.333, 7.5, { bg: PPT.bg }) + box(0.8, 2.1, 11.7, 1.2, { text: 'GHQ Engineering O&M', sz: 48, b: 1, c: PPT.gold, anchor: 'ctr' }) + box(0.8, 3.3, 11.7, 0.8, { text: 'Monthly Report · ' + label, sz: 28, c: PPT.txt }) +
+      box(0.8, 4.3, 11.7, 0.5, { text: 'Electrical · HVAC · Plumbing · Civil · VT — operations, utilities, PPM, breakdowns and approvals', sz: 14, c: PPT.mut }) + box(0.8, 6.6, 11.7, 0.4, { text: 'Generated ' + new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + (session ? ' · ' + session.name : ''), sz: 11, c: PPT.mut }));
+    // 2 — utilities
+    var list = misCons(y, mo), U = misUtil(list), body = '';
+    U.forEach(function (s, i) { body += box(0.5, 1.5 + i * 2.7, 12.3, 0.4, { text: s.site + ' · consumption', sz: 16, b: 1, c: PPT.cy }) + tiles(s.rows.map(function (r) { return [r[0] + (r[1] ? ' (' + r[1] + ')' : ''), r[2] === null ? '—' : r[2].toLocaleString(undefined, { maximumFractionDigits: 2 })]; }), 0.5, 1.95 + i * 2.7, 0, 1.45, 4); });
+    slide('Utilities consumption', label, body);
+    // 3 — operations summary
+    var ops = misOps(mon); body = ''; var oy = 1.5;
+    ops.forEach(function (g, i) { var col = i % 2, row = Math.floor(i / 2); body += box(0.5 + col * 6.25, 1.5 + row * 1.85, 6.05, 1.65, { bg: PPT.card, line: '334155' }) + box(0.65 + col * 6.25, 1.55 + row * 1.85, 5.8, 0.38, { text: g[0], sz: 14, b: 1, c: PPT.gold }) + g[1].map(function (r, k) { var w = 5.8 / g[1].length; return box(0.65 + col * 6.25 + k * w, 1.95 + row * 1.85, w, 1.1, { paras: [{ t: String(r[1]), sz: 26, b: 1, c: PPT.txt, al: 'ctr' }, { t: r[0], sz: 10, c: PPT.mut, al: 'ctr' }], anchor: 'ctr' }); }).join(''); });
+    slide('Operations summary', label, body);
+    // 4 — PPM status
+    var M = monthTasks(y, mo), today = parseYmd(ymdOf(new Date())), CATS = { elec: 'Electrical', hvac: 'HVAC', plumb: 'Plumbing' }, by = {}, tot = { done: 0, due: 0, over: 0, wait: 0 };
+    Object.keys(CATS).forEach(function (k) { by[k] = { done: 0, due: 0, over: 0, wait: 0 }; });
+    Object.keys(M).forEach(function (d) { var dt = new Date(y, mo, +d, 12); M[d].forEach(function (t) { var c = by[t.e.cat]; if (!c) return; var k = t.kind === 'done' ? 'done' : t.kind === 'wait' ? 'wait' : parseYmd(ymdOf(dt)) < today ? 'over' : 'due'; c[k]++; tot[k]++; }); });
+    var pr = Object.keys(CATS).map(function (k) { var c = by[k], t = c.done + c.due + c.over + c.wait; return [CATS[k], String(t), { t: String(c.done), c: PPT.ok }, String(c.due), { t: String(c.over), c: c.over ? PPT.bad : PPT.txt }, String(c.wait)]; });
+    var tt = tot.done + tot.due + tot.over + tot.wait; pr.push([{ t: 'Total', c: PPT.gold }, { t: String(tt), c: PPT.gold }, { t: String(tot.done), c: PPT.ok }, String(tot.due), { t: String(tot.over), c: tot.over ? PPT.bad : PPT.txt }, String(tot.wait)]);
+    slide('PPM status', label + ' · scheduled preventive maintenance', tiles([['Total', tt, PPT.txt], ['Done', tot.done, PPT.ok], ['Pending (due)', tot.due, PPT.warn], ['Overdue', tot.over, tot.over ? PPT.bad : PPT.ok], ['Waiting approval', tot.wait, PPT.cy]], 0.5, 1.5, 0, 1.4, 5) + table(0.5, 3.4, [3.6, 1.7, 1.7, 1.7, 1.7, 1.93], [['Department', 'Total', 'Done', 'Due', 'Overdue', 'Waiting']].concat(pr), { sz: 14, rh: 0.5, al: ['l', 'ctr', 'ctr', 'ctr', 'ctr', 'ctr'] }));
+    // 5 — panel-wise consumption
+    var byP = {}; list.forEach(function (m) { var k = m.kind + '|' + m.panel; (byP[k] = byP[k] || []).push(m); });
+    var prow = Object.keys(byP).map(function (k) { var arr = byP[k], t = 0; arr.forEach(function (m) { if (m.cons !== null) t += m.cons; }); return [arr[0].panel, ((READ[arr[0].kind] || {}).label || arr[0].kind), String(arr.length), fmtN(Math.round(t * 100) / 100, arr[0].unit)]; });
+    paged('Panel-wise consumption', label, [5.2, 2.8, 1.5, 2.83], ['Panel', 'Type', 'Feeders', 'Consumption'], prow, { sz: 12, al: ['l', 'l', 'ctr', 'r'] }, 12);
+    // 6 — breakdowns
+    var inM = function (d) { return String(d || '').slice(0, 7) === mon; }, bd = bdCache.filter(function (x) { return inM(x.date); });
+    paged('Breakdowns', label + ' · ' + bd.length + ' incident' + (bd.length === 1 ? '' : 's'), [1.5, 1.2, 2.5, 4.2, 1.5, 1.43], ['Incident', 'Date', 'Equipment', 'Issue', 'Downtime (min)', 'Status'], bd.map(function (x) { return [pptCut(x.id, 14), fmtDate(x.date, x.date), pptCut(x.equip, 28), pptCut(x.issue, 60), String(x.mins || ''), { t: x.status || '', c: x.status === 'Closed' ? PPT.ok : PPT.warn }]; }), { sz: 11 }, 10);
+    // 7 — tickets
+    var tk = ticketDatabase.filter(function (t) { return inM(t.date); });
+    paged('E-Tickets', label + ' · ' + tk.length + ' raised', [1.5, 3.6, 1.4, 1.3, 1.5, 3.03], ['Ticket', 'Title', 'Dept', 'Priority', 'Status', 'Technician / closed by'], tk.map(function (t) { return [pptCut(t.id, 16), pptCut(t.title, 46), pptCut(t.dept, 12), pptCut(t.priority, 10), { t: t.status || '', c: /clos|resolv|done/i.test(t.status) ? PPT.ok : PPT.warn }, pptCut(t.tech || t.closedBy || '', 30)]; }), { sz: 11 }, 10);
+    // 8 — major works
+    var mw = majorList.filter(function (x) { return inM(x.date); });
+    paged('Major works', label + ' · ' + mw.length + ' raised', [2.3, 1.3, 1.3, 2.4, 3.6, 1.43], ['Order No.', 'Date', 'Dept', 'Location', 'Description', 'Status'], mw.map(function (w) { return [pptCut(w.no, 22), fmtDate(w.date, w.date), pptCut(w.dept, 12), pptCut(w.loc, 22), pptCut(w.desc, 52), { t: w.status === 'done' ? 'Completed' : 'In progress', c: w.status === 'done' ? PPT.ok : PPT.warn }]; }), { sz: 11 }, 10);
+    // 9 — low stock
+    var low = spItems.filter(spLow);
+    paged('Spares & consumables · low stock', 'Items at or below minimum stock (today)', [2.0, 5.2, 1.8, 1.6, 1.73], ['Item No', 'Material', 'Category', 'In stock', 'Min'], low.map(function (x) { return [pptCut(x.code, 18), pptCut(x.name, 56), pptCut(x.cat, 14), { t: String(x.stock), c: PPT.bad }, String(x.min)]; }), { sz: 11, al: ['l', 'l', 'l', 'ctr', 'ctr'] }, 11);
+    // 10 — pending approvals
+    var P = pendAll().sort(function (a, b) { return b.age - a.age; }), hrs = function (ms) { return ms ? (ms >= 864e5 ? Math.floor(ms / 864e5) + ' d ' + Math.floor(ms % 864e5 / 36e5) + ' h' : Math.floor(ms / 36e5) + ' h') : '—'; };
+    paged('Pending approvals', 'Right now · ' + P.length + ' waiting · ' + P.filter(function (r) { return r.age >= LATE_MS; }).length + ' over 3 hours', [2.0, 2.5, 3.6, 2.2, 2.03], ['Type', 'Number', 'Item', 'Waiting for', 'Pending'], P.map(function (r) { return [pptCut(r.t, 20), pptCut(r.no, 24), pptCut(r.n, 44), pptCut(String(r.st).replace('Pending ', ''), 18), { t: hrs(r.age), c: r.age >= LATE_MS ? PPT.bad : PPT.txt }]; }), { sz: 11 }, 11);
+    // ---- package ----
+    var NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"', H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', enc = new TextEncoder(), files = [];
+    var REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    function add(n, s) { files.push({ n: n, s: s }); }
+    add('[Content_Types].xml', H + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>' + slides.map(function (_, i) { return '<Override PartName="/ppt/slides/slide' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>'; }).join('') + '</Types>');
+    add('_rels/.rels', H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + REL + '/officeDocument" Target="ppt/presentation.xml"/></Relationships>');
+    add('ppt/presentation.xml', H + '<p:presentation ' + NS + '><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>' + slides.map(function (_, i) { return '<p:sldId id="' + (256 + i) + '" r:id="rId' + (i + 2) + '"/>'; }).join('') + '</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>');
+    add('ppt/_rels/presentation.xml.rels', H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + REL + '/slideMaster" Target="slideMasters/slideMaster1.xml"/>' + slides.map(function (_, i) { return '<Relationship Id="rId' + (i + 2) + '" Type="' + REL + '/slide" Target="slides/slide' + (i + 1) + '.xml"/>'; }).join('') + '<Relationship Id="rId' + (slides.length + 2) + '" Type="' + REL + '/theme" Target="theme/theme1.xml"/></Relationships>');
+    var TREE = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
+    add('ppt/slideMasters/slideMaster1.xml', H + '<p:sldMaster ' + NS + '><p:cSld><p:bg><p:bgPr>' + fill(PPT.bg) + '<a:effectLst/></p:bgPr></p:bg><p:spTree>' + TREE + '</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>');
+    add('ppt/slideMasters/_rels/slideMaster1.xml.rels', H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + REL + '/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="' + REL + '/theme" Target="../theme/theme1.xml"/></Relationships>');
+    add('ppt/slideLayouts/slideLayout1.xml', H + '<p:sldLayout ' + NS + ' type="blank" preserve="1"><p:cSld name="Blank"><p:spTree>' + TREE + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>');
+    add('ppt/slideLayouts/_rels/slideLayout1.xml.rels', H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + REL + '/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>');
+    var cs = function (n, c) { return '<a:' + n + '><a:srgbClr val="' + c + '"/></a:' + n + '>'; }, ln = '<a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>', sf = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
+    add('ppt/theme/theme1.xml', H + '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="GHQ"><a:themeElements><a:clrScheme name="GHQ"><a:dk1><a:srgbClr val="0F172A"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1>' + cs('dk2', '1E293B') + cs('lt2', 'E2E8F0') + cs('accent1', 'D4AF37') + cs('accent2', '22D3EE') + cs('accent3', '34D399') + cs('accent4', 'FBBF24') + cs('accent5', 'F87171') + cs('accent6', '94A3B8') + cs('hlink', '22D3EE') + cs('folHlink', '94A3B8') + '</a:clrScheme><a:fontScheme name="GHQ"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="GHQ"><a:fillStyleLst>' + sf + sf + sf + '</a:fillStyleLst><a:lnStyleLst>' + ln + ln + ln + '</a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst>' + sf + sf + sf + '</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>');
+    slides.forEach(function (s, i) {
+      add('ppt/slides/slide' + (i + 1) + '.xml', H + '<p:sld ' + NS + '><p:cSld><p:bg><p:bgPr>' + fill(PPT.bg) + '<a:effectLst/></p:bgPr></p:bg><p:spTree>' + TREE + s + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>');
+      add('ppt/slides/_rels/slide' + (i + 1) + '.xml.rels', H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + REL + '/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>');
+    });
+    var ents = files.map(function (f) { var b = enc.encode(f.s); return { name: f.n, method: 0, crc: crc32b(b), csize: b.length, usize: b.length, raw: b }; });
+    saveBytes('GHQ_OM_Report_' + mon + '.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', zipWrite(ents)).then(function () { toast('✔ PowerPoint ready · ' + slides.length + ' slides'); });
+  }
+
   window.GHQ = {
+    pptReport: pptReport, ppmExcel: ppmExcel, rcRun: rcRun, rcMon: function (v) { if (/^\d{4}-\d{2}$/.test(v)) { RC_MON = v; renderRc(); } }, rcDay: function (v) { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { RC_DAY = v; var l = $('rc-wk-lbl'); if (l) l.textContent = 'Week: ' + weekRange(v).label; } }, rcRefresh: function () { toast('Refreshing…'); rcPull().then(renderRc); }, repDl: repDl, ppmPdf: ppmPdf, _rc: function () { return [rcIsAdmin(), !!$('screen-rc'), !!$('menu-rc')]; },
     weeklyPackage: weeklyPackage, wkLabel: function (v) { var el = $('wk-lbl'); if (el && /^\d{4}-\d{2}-\d{2}$/.test(v)) el.textContent = 'Week: ' + weekRange(v).label; },
     nmaeycHlp: nmaeycHlp, _nmData: function (e, w, b, evs) { [[elecData, e], [waterData, w], [btuData, b]].forEach(function (x) { Object.keys(x[0]).forEach(function (k) { delete x[0][k]; }); Object.keys(x[1]).forEach(function (k) { x[0][k] = x[1][k]; }); }); evs.forEach(function (v) { events.push(v); }); },
     astSldForm: astSldForm, sldSave: sldSave, sldCopy: sldCopy,
