@@ -840,10 +840,11 @@
   function misUtil(list) {                           // GHQ Facility + NMAEYC totals, same meters as the dashboard cards
     function one(kind, pn, fn) { var best = null; list.forEach(function (m) { if (m.kind !== kind || nz(m.feeder).indexOf(fn) < 0) return; var sc = nz(m.panel).indexOf(pn) >= 0 ? 2 : 1; if (!best || sc > best.s) best = { s: sc, m: m }; }); return best && best.m; }
     function sum(arr) { var t = 0, got = 0; arr.forEach(function (m) { if (m && m.cons !== null) { t += m.cons; got++; } }); return got ? Math.round(t * 100) / 100 : null; }
+    function wset(tok, ex, any) { return list.filter(function (m) { var f = nz(m.feeder), pf = nz(m.panel) + f; return m.kind === 'water' && tok.every(function (t) { return f.indexOf(t) >= 0; }) && !ex.some(function (t) { return f.indexOf(t) >= 0; }) && (!any || any.some(function (t) { return pf.indexOf(t) >= 0; })); }); }
     function set(kind, panels, feeders) { return list.filter(function (m) { return m.kind === kind && panels.indexOf(nz(m.panel)) >= 0 && (!feeders || feeders.indexOf(nz(m.feeder)) >= 0); }); }
     return [
-      { site: 'GHQ Facility', rows: [['Electrical', 'kWh', sum([one('elec', 'mltp1', 'tr16ic'), one('elec', 'mltp2', 'tr17ic'), one('elec', 'mltp3', 'tr18ic')])], ['DWS Water', 'kL', sum([one('water', 'watermeter', 'dwsl04ghq')])], ['FWS Water', 'kL', sum([one('water', 'watermeter', 'fwsl04ghq')])], ['BTU', 'MWH', sum([one('btu', 'ghqbtu', 'ghqbtu')])]] },
-      { site: 'NMAEYC', rows: [['Electrical', 'kWh', sum(set('elec', ['nmaeycele', 'nmaeyceleelevator'], null))], ['DWS Water', 'kL', sum(set('water', ['nmaeycwater'], ['dwsl04nzone', 'dwsl05nzone', 'dwsl05mzone']))], ['FWS Water', 'kL', sum(set('water', ['nmaeycwater'], ['fwsl05nzone', 'fwsl05mzone']))], ['BTU', 'MWH', sum(set('btu', ['nmaeycelebtu'], ['btumeter1', 'btumeter2', 'btumeter3']))]] }
+      { site: 'GHQ Facility', rows: [['Electrical', 'kWh', sum([one('elec', 'mltp1', 'tr16ic'), one('elec', 'mltp2', 'tr17ic'), one('elec', 'mltp3', 'tr18ic')])], ['DWS Water', 'kL', sum(wset(['dws', 'ghq'], []))], ['FWS Water', 'kL', sum(wset(['fws', 'ghq'], []))], ['BTU', 'MWH', sum([one('btu', 'ghqbtu', 'ghqbtu')])]] },
+      { site: 'NMAEYC', rows: [['Electrical', 'kWh', sum(set('elec', ['nmaeycele', 'nmaeyceleelevator'], null))], ['DWS Water', 'kL', sum(wset(['dws'], ['ghq'], ['l04', 'l05', 'nzone', 'mzone', 'nmaeyc']))], ['FWS Water', 'kL', sum(wset(['fws'], ['ghq'], ['l04', 'l05', 'nzone', 'mzone', 'nmaeyc']))], ['BTU', 'MWH', sum(set('btu', ['nmaeycelebtu'], ['btumeter1', 'btumeter2', 'btumeter3']))]] }
     ];
   }
   function misOps(m) {
@@ -4202,7 +4203,9 @@
     toast('Preparing PowerPoint…'); pptAmcLog = [];
     var amcMonths = wk ? (wk.s.slice(0, 7) === wk.e.slice(0, 7) ? [wk.s.slice(0, 7)] : [wk.s.slice(0, 7), wk.e.slice(0, 7)]) : [mon];
     var amcP = LOCAL || !navigator.onLine ? Promise.resolve() : Promise.all(amcMonths.map(function (m) { return api('amcppm_log', { month: m }).then(function (r) { if (r && r.ok) pptAmcLog = pptAmcLog.concat(r.log || []); }).catch(function () {}); }));
-    Promise.all([amcP, bdPull(), ptwPull(), spPull(), Promise.resolve().then(function () { return LOCAL ? 0 : pullAll(); }).catch(function () {})].map(function (p) { return Promise.resolve(p).catch(function () {}); })).then(function () {
+    var oldSpM = spMonth; if (!wk) spMonth = mon;
+    Promise.all([amcP, bdPull(), ptwPull(), spPull(), prPull(), pullContracts(), pullAmcPpm(), wk ? 0 : spMonthPull(), Promise.resolve().then(function () { return LOCAL ? 0 : pullAll(); }).catch(function () {})].map(function (p) { return Promise.resolve(p).catch(function () {}); })).then(function () {
+      spMonth = oldSpM;
       try { pptBuild(mon, wk); } catch (e) { toast('PPT error: ' + (e && e.message || e)); }
     });
   }
@@ -4262,9 +4265,6 @@
     slide('PPM status', label + ' · scheduled preventive maintenance', tiles([['Total', tt, PPT.txt], ['Done', tot.done, PPT.ok], ['Pending (due)', tot.due, PPT.warn], ['Overdue', tot.over, tot.over ? PPT.bad : PPT.ok], ['Waiting approval', tot.wait, PPT.cy]], 0.5, 1.5, 0, 1.4, 5) + table(0.5, 3.4, [3.6, 1.7, 1.7, 1.7, 1.7, 1.93], [['Department', 'Total', 'Done', 'Due', 'Overdue', 'Waiting']].concat(pr), { sz: 14, rh: 0.5, al: ['l', 'ctr', 'ctr', 'ctr', 'ctr', 'ctr'] }));
     paged('PPM calendar · task list', label, [1.5, 1.7, 3.8, 1.5, 1.3, 2.53], ['Date', 'Department', 'Equipment', 'Tag', 'Frequency', 'Status'], pl.map(function (r) { return r.slice(1); }), { sz: 11 }, 12);
     // 5 — panel-wise consumption
-    var byP = {}; list.forEach(function (m) { var k = m.kind + '|' + m.panel; (byP[k] = byP[k] || []).push(m); });
-    var prow = Object.keys(byP).map(function (k) { var arr = byP[k], t = 0; arr.forEach(function (m) { if (m.cons !== null) t += m.cons; }); return [arr[0].panel, ((READ[arr[0].kind] || {}).label || arr[0].kind), String(arr.length), fmtN(Math.round(t * 100) / 100, arr[0].unit)]; });
-    paged('Panel-wise consumption', label, [5.2, 2.8, 1.5, 2.83], ['Panel', 'Type', 'Feeders', 'Consumption'], prow, { sz: 12, al: ['l', 'l', 'ctr', 'r'] }, 12);
     var frow = list.map(function (m) { return [pptCut(m.panel, 34), pptCut(m.feeder, 36), (READ[m.kind] || {}).label || m.kind, String(m.n), m.cons === null ? '—' : fmtN(m.cons, m.unit)]; });
     paged('Readings · feeder-wise', label + ' · ' + list.length + ' meters with readings', [3.6, 3.9, 1.9, 1.1, 1.83], ['Panel', 'Feeder', 'Type', 'Entries', 'Consumption'], frow, { sz: 11, al: ['l', 'l', 'l', 'ctr', 'r'] }, 12);
     var nmL = list.filter(function (m) { return nz(m.panel).indexOf('nmaeyc') >= 0; });
@@ -4281,8 +4281,8 @@
     paged('Permit to Work register', label + ' · ' + pw.length + ' permit' + (pw.length === 1 ? '' : 's'), [1.2, 1.6, 1.1, 3.6, 2.0, 1.4, 1.43], ['Date', 'PTW No', 'Dept', 'Job', 'Vendor', 'Persons', 'Status'], pw.map(function (x) { return [fmtDate(x.date, x.date), pptCut(x.no, 16), pptCut(x.dept, 10), pptCut(x.job, 48), pptCut(x.vendor, 20), String(x.people || ''), { t: x.status || '', c: x.status === 'Closed' ? PPT.ok : x.status === 'Cancelled' ? PPT.bad : PPT.warn }]; }), { sz: 11 }, 10);
     paged('LOTO register', 'Active isolation records (current)', [1.3, 3.2, 1.8, 1.8, 2.4, 1.83], ['LOTO ID', 'Equipment', 'PTW No', 'Area', 'Isolation point', 'Status'], lotoCache.filter(function (x) { return !x.status || x.status === 'Active' || x.status === 'Under Review'; }).map(function (x) { return [pptCut(x.id, 10), pptCut(x.equip, 36), pptCut(x.ptw, 16), pptCut(x.area, 18), pptCut(x.ipid, 26), pptCut(x.status || 'Active', 14)]; }), { sz: 11 }, 11);
     ['svc', 'mat'].forEach(function (k) {
-      var op = (prCache[k] || []).filter(function (x) { return x.status === 'HOLD' || x.status === 'WIP'; });
-      paged('PR tracker · ' + PR_DEF[k].name + ' (open)', 'Hold + WIP · ' + op.length + ' of ' + (prCache[k] || []).length, [1.6, 4.4, 1.0, 1.3, 1.3, 1.5, 1.23], ['PR No', 'Description', 'Area', 'Status', 'Aging (d)', 'Assigned', 'Amount'], op.map(function (x) { return [pptCut(x.prno, 14), pptCut(x.desc, 56), pptCut(x.area, 8), { t: x.status, c: PPT.warn }, String(x.aging2 !== undefined && x.aging2 !== '' ? x.aging2 : x.aging || ''), pptCut(x.assign, 12), String(x.amount || '')]; }), { sz: 11 }, 10);
+      var all = (prCache[k] || []).slice().reverse(), op = all.filter(function (x) { return x.status === 'HOLD' || x.status === 'WIP'; }).length;
+      paged('PR tracker · ' + PR_DEF[k].name + ' (all)', all.length + ' PR' + (all.length === 1 ? '' : 's') + ' · ' + op + ' open (Hold + WIP)', [1.5, 3.8, 0.8, 1.2, 1.5, 1.3, 1.0, 1.23], ['PR No', 'Description', 'Area', 'PR date', 'PO No', 'Status', 'Aging', 'Assigned'], all.map(function (x) { return [pptCut(x.prno, 14), pptCut(x.desc, 50), pptCut(x.area, 8), x.prdate ? fmtDate(x.prdate, x.prdate) : '', pptCut(x.pono, 14), { t: x.status || '', c: x.status === 'RELEASED' ? PPT.ok : x.status ? PPT.warn : PPT.txt }, String(x.aging2 !== undefined && x.aging2 !== '' ? x.aging2 : x.aging || ''), pptCut(x.assign, 10)]; }), { sz: 10, rh: 0.33 }, 15);
     });
     [['dlp', 'DLP'], ['amc', 'AMC'], ['tpi', 'Third-party inspection']].forEach(function (c) {
       var L = (ctData[c[0]] || []).slice().sort(function (a, b) { return a.r - b.r; });
@@ -4294,10 +4294,11 @@
       var L = mwList(k).filter(function (w) { return inM(w.date) || w.status !== 'done'; });
       if (L.length) paged('Major works · ' + OPS[k].name, L.length + ' (raised in period + still open)', [2.4, 1.3, 2.4, 4.2, 1.43], ['Order No.', 'Date', 'Location', 'Description', 'Status'], L.map(function (w) { return [pptCut(w.no, 22), fmtDate(w.date, w.date), pptCut(w.loc, 24), pptCut(w.desc, 60), { t: w.status === 'done' ? 'Completed' : 'In progress', c: w.status === 'done' ? PPT.ok : PPT.warn }]; }), { sz: 11 }, 10);
     });
-    // 9 — low stock
-    var low = spItems.filter(spLow);
-    paged('Spares & consumables · low stock', 'Items at or below minimum stock (today)', [2.0, 5.2, 1.8, 1.6, 1.73], ['Item No', 'Material', 'Category', 'In stock', 'Min'], low.map(function (x) { return [pptCut(x.code, 18), pptCut(x.name, 56), pptCut(x.cat, 14), { t: String(x.stock), c: PPT.bad }, String(x.min)]; }), { sz: 11, al: ['l', 'l', 'l', 'ctr', 'ctr'] }, 11);
-    var iss = spLog.filter(function (l) { return l.type === 'Issue' && inM(l.date); });
+    // 9 — spares: complete stock list
+    var spAll = spItems.slice().sort(function (a, b) { return (spLow(a) ? 0 : 1) - (spLow(b) ? 0 : 1) || (String(a.cat) + a.name < String(b.cat) + b.name ? -1 : 1); });
+    slide('Spares & consumables · summary', 'Current stock position', tiles([['Items', spAll.length, PPT.txt], ['Low stock', spAll.filter(spLow).length, spAll.some(spLow) ? PPT.bad : PPT.ok], ['Out of stock', spAll.filter(function (x) { return Number(x.stock) <= 0; }).length, PPT.warn]], 0.5, 1.6, 0, 1.4, 3));
+    paged('Spares & consumables · all items', spAll.length + ' items · low stock shown first', [1.7, 4.8, 1.7, 1.1, 1.0, 2.03], ['Item No', 'Material', 'Category', 'In stock', 'Min', 'Status'], spAll.map(function (x) { var lo = spLow(x); return [pptCut(x.code, 16), pptCut(x.name, 54), pptCut(x.cat, 16), { t: String(x.stock), c: lo ? PPT.bad : PPT.txt }, String(x.min), { t: Number(x.stock) <= 0 ? 'Out of stock' : lo ? 'Low' : 'OK', c: lo ? PPT.bad : PPT.ok }]; }), { sz: 10, rh: 0.33, al: ['l', 'l', 'l', 'ctr', 'ctr', 'l'] }, 15);
+    var issSrc = !wk && spMon && spMon.log && spMon.log.length ? spMon.log : spLog, iss = issSrc.filter(function (l) { return l.type === 'Issue' && inM(l.date); });
     paged('Spares & consumables · issued', label + ' · ' + iss.length + ' issue entries', [1.3, 1.5, 4.0, 0.9, 2.8, 1.83], ['Date', 'Item No', 'Material', 'Qty', 'Used for / equipment', 'Person'], iss.map(function (l) { return [fmtDate(l.date, l.date), pptCut(l.code, 14), pptCut(l.name, 44), String(l.qty), pptCut(l['for'], 30), pptCut(l.person || l.by, 18)]; }), { sz: 11, al: ['l', 'l', 'l', 'ctr', 'l', 'l'] }, 11);
     var amEnd = wk ? wk.e : mon + '-31', amSt = wk ? wk.s : mon + '-01', amDone = {}, amRows = [];
     pptAmcLog.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (x) { if (String(x.date).slice(0, 10) < amSt || String(x.date).slice(0, 10) > amEnd) return; amDone[x.id] = 1; amRows.push([pptCut(x.cat, 10), pptCut(x.vendor, 22), pptCut(x.equip, 34), pptCut(x.tag, 12), fmtDate(x.date, x.date), { t: 'Done', c: PPT.ok }]); });
