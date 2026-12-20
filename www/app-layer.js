@@ -1480,7 +1480,7 @@
       if (oldOps[id]) { opsDept = oldOps[id]; opsTab = /major/.test(tab || '') ? 'major' : /pend/.test(tab || '') ? 'pend' : 'pm'; id = 'screen-ops'; tab = undefined; }
       if (id === 'screen-ops') { try { injectOps(); } catch (e) {} }
       om(id, tab);
-      var sub = $('top-bar-sub'), titles = { 'screen-entries': 'My Entries', 'screen-dlog': 'Daily Log', 'screen-ptw': 'Permit to Work & LOTO', 'screen-bd': 'Breakdowns', 'screen-pr': 'Pre PR & PO', 'screen-sp': 'Spares & Consumables', 'screen-mis': 'MIS & Consumption', 'screen-dg': 'DG & Fuel · Load Trial', 'screen-assets': 'Asset Master & QR', 'screen-reports': 'O&M Reports', 'screen-users': 'Admin · Users', 'screen-backup': 'Admin · Backup & Restore' };
+      var sub = $('top-bar-sub'), titles = { 'screen-entries': 'My Entries', 'screen-fsld': 'Floor SLD', 'screen-dlog': 'Daily Log', 'screen-ptw': 'Permit to Work & LOTO', 'screen-bd': 'Breakdowns', 'screen-pr': 'Pre PR & PO', 'screen-sp': 'Spares & Consumables', 'screen-mis': 'MIS & Consumption', 'screen-dg': 'DG & Fuel · Load Trial', 'screen-assets': 'Asset Master & QR', 'screen-reports': 'O&M Reports', 'screen-users': 'Admin · Users', 'screen-backup': 'Admin · Backup & Restore' };
       if (titles[id] && sub) sub.textContent = titles[id];
       if (id === 'screen-amc') { try { injectAmc(); } catch (e) {} pullAmcPpm(); }
       if (id === 'screen-sp') { renderSp(); spBusy = true; spPull().then(function () { spBusy = false; renderSp(); }); }
@@ -1488,6 +1488,7 @@
       if (id === 'screen-pr') { renderPr(); prBusy = true; prPull().then(function () { prBusy = false; renderPr(); }); }
       if (id === 'screen-apr') { renderApr(); aprPull().then(renderApr); }
       if (id === 'screen-rc') { renderRc(); rcPull().then(renderRc); }
+      if (id === 'screen-fsld') { try { var sv = LS.get('ghq_fsel', null); if (sv && sv.length === 2) { fsDisc = sv[0]; fsFloor = sv[1]; } } catch (e) { } renderFs(); Promise.all([pullAssets(), fsPull()]).then(renderFs); }
       if (id === 'screen-ho') { renderHo(); hoPull(); }
       if (id === 'screen-bd') { renderBd(); bdBusy = true; bdPull().then(function () { bdBusy = false; renderBd(); }); }
       if (id === 'screen-ptw') { renderPtw(); ptwBusy = true; ptwPull().then(function () { ptwBusy = false; renderPtw(); }); }
@@ -2296,7 +2297,7 @@
     ensureScreens(); injectMenus(); injectPr(); paintPrMenu(); injectReportBox(); injectFeederBox();
     document.querySelectorAll('.btn-excel-gen[onclick*="exportTicketsToExcel"]').forEach(function (b) { b.style.display = canDownload() ? '' : 'none'; });
     rebuild(); updatePill(); injectPpmAdd();
-    try { injectOps(); injectHo(); hoMenu(); paintHoDash(); injectApr(); injectRc(); } catch (e) {}
+    try { injectOps(); injectHo(); hoMenu(); paintHoDash(); injectApr(); injectRc(); injectFs(); } catch (e) {}
     var NP = natNotify(); if (NP) { try { NP.ask().catch(function () {}); } catch (e) {} notifyCfg(null); }
     navStack = ['screen-dashboard'];
     openModule('screen-dashboard');
@@ -3331,7 +3332,7 @@
     function draw(a) {
       var row = function (l, v) { return v ? '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;padding:3px 0;border-bottom:1px dashed rgba(212,175,55,.15)"><span style="color:var(--text-muted)">' + l + '</span><b style="color:#e2e8f0;text-align:right">' + esc(v) + '</b></div>' : ''; };
       var today = ymdOf(new Date()), p = a.ppm, h = '<h3 class="ghq-h3">' + esc(a.name) + '</h3><div class="ghq-note">' + esc(a.cat) + ' · ' + esc(a.id) + '</div><div style="text-align:center"><canvas id="ast-qr" style="max-width:190px;width:60%;border:6px solid #fff;border-radius:6px"></canvas></div>' +
-        row('Tag', a.tag) + row('Make', a.make) + row('Model', a.model) + row('Serial no', a.serial) + row('Capacity / rating', a.cap) + row('Location', a.loc) + row('Installed on', a.inst ? fmtDate(a.inst, a.inst) : '') + row('Vendor / AMC', a.vendor) + row('Status', a.status) + row('Remarks', a.rem);
+        row('Tag', a.tag) + row('Make', a.make) + row('Model', a.model) + row('Serial no', a.serial) + row('Capacity / rating', a.cap) + row('Location', a.loc) + row('Floor', a.floor ? fsName(a.floor) : '') + row('Installed on', a.inst ? fmtDate(a.inst, a.inst) : '') + row('Vendor / AMC', a.vendor) + row('Status', a.status) + row('Remarks', a.rem);
       h += '<div class="sub-section-header" style="margin-top:10px">Power supply · SLD' + (canSld() ? ' <a href="javascript:GHQ.astSldForm(\'' + esc(a.id) + '\')" style="float:right;color:var(--gold-light);font-size:.74rem">' + (a.sld && ((a.sld.path || []).length || (a.sld.br || []).length) ? '✎ Edit' : '+ Add SLD') + '</a>' : '') + '</div>' + sldHtml(a);
       h += '<div class="sub-section-header" style="margin-top:10px">Preventive maintenance</div>';
       if (a.ppm === undefined) h += '<div class="ghq-note">Open with internet to see PPM details.</div>';
@@ -4330,7 +4331,96 @@
     saveBytes(wk ? 'GHQ_OM_Weekly_' + wk.s + '_to_' + wk.e + '.pptx' : 'GHQ_OM_Report_' + mon + '.pptx', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', zipWrite(ents)).then(function () { toast('✔ PowerPoint ready · ' + slides.length + ' slides'); });
   }
 
+
+  /* ---------- Floor-wise SLD: Basement 4..1, Ground, 1..15 x Electrical / HVAC / Plumbing. Everyone views, only Admin edits ---------- */
+  var FS_FLOORS = ['B4', 'B3', 'B2', 'B1', 'G', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'], FS_DISC = ['Electrical', 'HVAC', 'Plumbing'];
+  var FS_ICON = { Electrical: 'fa-bolt', HVAC: 'fa-fan', Plumbing: 'fa-droplet' }, fsl = LS.get('ghq_fsld', { list: [], canEdit: false }), fsDisc = 'Electrical', fsFloor = 'G';
+  function fsName(f) { return f === 'G' ? 'Ground floor' : /^B\d/.test(f) ? 'Basement ' + f.slice(1) : 'Floor ' + f; }
+  function fsAdmin() { return !!session && session.role === 'admin'; }
+  function fsDiag(f, d) { return fsl.list.filter(function (x) { return x.floor === f && x.disc === d; })[0] || null; }
+  function fsEquip(f, d) { return assets.items.filter(function (a) { return a.floor === f && a.cat === d; }); }
+  function injectFs() {
+    if (!session) return;
+    if (!$('screen-fsld')) {
+      var anchor = $('screen-assets') || $('screen-dlog'); if (!anchor) return;
+      anchor.insertAdjacentHTML('afterend', '<section class="screen-view" id="screen-fsld"><div class="op-screen-header"><button class="op-back-btn" onclick="openModule(\'screen-dashboard\')"><i class="fa-solid fa-arrow-left"></i> Dashboard</button><div class="op-title-area" style="text-align:right"><h2>Floor SLD</h2><p>Electrical · HVAC · Plumbing</p></div></div><div id="fs-body" style="padding:0 0 80px"></div></section>');
+    }
+    if (!$('menu-fsld')) {
+      var ref = null; Array.prototype.forEach.call(document.querySelectorAll('.menu-item'), function (el) { if (/Handover/i.test(el.textContent)) ref = el; });
+      var html = '<div class="menu-item" id="menu-fsld" onclick="openModule(\'screen-fsld\')"><i class="fa-solid fa-building"></i><span>Floor SLD</span></div>';
+      if (ref) ref.insertAdjacentHTML('afterend', html); else { var m = document.querySelector('.sidebar-menu'); if (m) m.insertAdjacentHTML('beforeend', html); }
+    }
+  }
+  function fsPull() {
+    if (LOCAL || !session || !navigator.onLine) return Promise.resolve();
+    return api('fsld_list').then(function (r) { if (r && r.ok && Array.isArray(r.list)) { fsl = { list: r.list, canEdit: !!r.canEdit }; LS.set('ghq_fsld', fsl); } }).catch(function () {});
+  }
+  function fsBox(t, o) {
+    o = o || {};
+    return '<div' + (o.id ? ' onclick="GHQ.astShow(\'' + esc(o.id) + '\')"' : '') + ' style="border:1.5px ' + (o.dash ? 'dashed' : 'solid') + ' ' + (o.hi ? 'var(--gold-primary)' : 'rgba(226,232,240,.55)') + ';background:' + (o.hi ? 'rgba(212,175,55,.18)' : 'rgba(255,255,255,.04)') + ';border-radius:6px;padding:' + (o.small ? '5px 8px' : '6px 14px') + ';font-size:' + (o.small ? '.7rem' : '.78rem') + ';font-weight:' + (o.hi ? 700 : 600) + ';color:#e2e8f0;text-align:center;' + (o.id ? 'cursor:pointer;' : '') + 'max-width:100%;overflow-wrap:anywhere">' + esc(t) + (o.sub ? '<div style="font-size:.6rem;font-weight:400;color:var(--text-muted);margin-top:2px">' + esc(o.sub) + '</div>' : '') + '</div>';
+  }
+  function renderFs() {
+    var el = $('fs-body'); if (!el) return;
+    var d = fsDiag(fsFloor, fsDisc), eq = fsEquip(fsFloor, fsDisc), arrow = '<div style="color:var(--gold-light);line-height:1;font-size:1rem;margin:1px 0">↓</div>';
+    var h = '<div style="display:flex;gap:6px;margin-bottom:8px">' + FS_DISC.map(function (x) {
+      var on = x === fsDisc; return '<button class="ghq-btn' + (on ? '' : ' ghost') + '" style="flex:1;font-size:.76rem;padding:9px 4px" onclick="GHQ.fsSel(\'d\',\'' + x + '\')"><i class="fa-solid ' + FS_ICON[x] + '"></i> ' + x + '</button>';
+    }).join('') + '</div>';
+    h += '<div style="display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;margin-bottom:4px;-webkit-overflow-scrolling:touch">' + FS_FLOORS.map(function (f) {
+      var on = f === fsFloor, has = !!fsDiag(f, fsDisc) || fsEquip(f, fsDisc).length;
+      return '<button onclick="GHQ.fsSel(\'f\',\'' + f + '\')" style="flex:0 0 auto;min-width:42px;padding:8px 10px;border-radius:8px;border:1.5px solid ' + (on ? 'var(--gold-primary)' : 'rgba(226,232,240,.3)') + ';background:' + (on ? 'rgba(212,175,55,.22)' : 'rgba(255,255,255,.04)') + ';color:' + (on ? 'var(--gold-light)' : '#e2e8f0') + ';font-weight:700;font-size:.8rem;position:relative">' + f + (has ? '<span style="position:absolute;top:2px;right:4px;width:6px;height:6px;border-radius:50%;background:#34d399"></span>' : '') + '</button>';
+    }).join('') + '</div>';
+    h += '<div class="section-title"><span>' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + '</span><span style="font-size:.72rem;color:var(--cyan)">' + eq.length + ' equipment</span></div>';
+    var ex = d ? d.br || [] : [], path = d ? d.path || [] : [];
+    if (!path.length && !ex.length && !eq.length) h += '<div class="ghq-note">SLD is not added for this floor yet.' + (fsAdmin() ? '' : ' Admin can add it.') + '</div>';
+    else {
+      h += '<div style="display:flex;flex-direction:column;align-items:center;gap:0;background:rgba(0,0,0,.18);border-radius:10px;padding:10px 6px">';
+      path.forEach(function (n, i) { h += (i ? arrow : '') + fsBox(n); });
+      h += (path.length ? arrow : '') + fsBox(fsName(fsFloor) + ' · ' + fsDisc, { hi: true });
+      if (eq.length || ex.length) {
+        h += arrow + '<div style="display:flex;flex-wrap:wrap;gap:5px;width:100%;justify-content:center">' +
+          eq.map(function (a) { var fr = a.sld && (a.sld.path || []).length ? a.sld.path[a.sld.path.length - 1] : ''; return fsBox((a.tag ? a.tag + ' · ' : '') + a.name, { id: a.id, small: true, sub: fr ? 'from ' + fr : '' }); }).join('') +
+          ex.map(function (b) { return fsBox(b, { small: true, dash: true }); }).join('') + '</div>';
+      }
+      h += '</div>' + (d && d.by ? '<div class="ghq-note" style="margin-top:4px;font-size:.66rem">Updated by ' + esc(d.by) + (d.at ? ' · ' + esc(d.at) : '') + '</div>' : '');
+      if (eq.length) h += '<div class="ghq-note" style="font-size:.66rem">Tap an equipment box for its details, QR and own power SLD. Dashed boxes are extra items added by Admin.</div>';
+    }
+    if (fsAdmin()) h += '<button class="ghq-btn" style="margin-top:10px;width:100%" onclick="GHQ.fsForm()"><i class="fa-solid fa-pen"></i> ' + (d || eq.length ? 'Edit' : 'Add') + ' ' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + ' SLD</button>';
+    var sx = el.scrollLeft; el.innerHTML = h;
+  }
+  function fsSel(k, v) { if (k === 'd') fsDisc = v; else fsFloor = v; try { LS.set('ghq_fsel', [fsDisc, fsFloor]); } catch (e) { } renderFs(); }
+  function fsForm() {
+    if (!fsAdmin()) { toast('Only Admin can edit the floor SLD'); return; }
+    var d = fsDiag(fsFloor, fsDisc) || { path: [], br: [] }, others = fsl.list.filter(function (x) { return x.disc === fsDisc && x.floor !== fsFloor; });
+    var all = assets.items.filter(function (a) { return a.cat === fsDisc; }).sort(function (a, b) { return (a.floor === fsFloor ? 0 : 1) - (b.floor === fsFloor ? 0 : 1) || (a.tag || a.name) < (b.tag || b.name) ? -1 : 1; });
+    closeModal();
+    modal('<h3 class="ghq-h3">' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + '</h3><div class="ghq-note">Supply path from the source down to this floor, one box per line, top to bottom (e.g. HT PANEL, TR-16, MLTP-S1, RISER-2, L07 FLOOR DB). The floor box and the equipment are added below it automatically.</div>' +
+      (others.length ? '<label class="ghq-lbl">Copy supply path from another floor</label><select class="cal-select" style="width:100%" onchange="GHQ.fsCopy(this.value)"><option value="">— choose —</option>' + others.map(function (x) { return '<option value="' + esc(x.floor) + '">' + esc(fsName(x.floor)) + '</option>'; }).join('') + '</select>' : '') +
+      '<label class="ghq-lbl">Supply path (top = source)</label><textarea id="fs-path" class="ghq-input" rows="6">' + esc((d.path || []).join('\n')) + '</textarea>' +
+      '<label class="ghq-lbl">Extra items on this floor (optional, one per line — shown with dashed border)</label><textarea id="fs-br" class="ghq-input" rows="3">' + esc((d.br || []).join('\n')) + '</textarea>' +
+      '<label class="ghq-lbl">Equipment on this floor (from Asset Master · ' + esc(fsDisc) + ')</label><input id="fs-q" class="ghq-input" placeholder="Search…" oninput="GHQ.fsFilter(this.value)">' +
+      '<div id="fs-list" style="max-height:230px;overflow:auto;border:1px solid rgba(212,175,55,.2);border-radius:8px;padding:4px 8px;margin-top:4px">' + (all.length ? all.map(function (a) {
+        return '<label class="fs-row" data-q="' + esc([a.tag, a.name, a.loc, a.floor].join(' ').toLowerCase()) + '" style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px dashed rgba(212,175,55,.12);font-size:.76rem;color:#e2e8f0"><input type="checkbox" data-id="' + esc(a.id) + '" data-was="' + (a.floor === fsFloor ? 1 : 0) + '"' + (a.floor === fsFloor ? ' checked' : '') + ' style="margin-top:3px"><span>' + esc((a.tag ? a.tag + ' · ' : '') + a.name) + (a.loc ? '<span style="color:var(--text-muted)"> · ' + esc(a.loc) + '</span>' : '') + (a.floor && a.floor !== fsFloor ? '<span style="color:#fbbf24"> · now on ' + esc(a.floor) + ' (tick to move here)</span>' : '') + '</span></label>';
+      }).join('') : '<div class="ghq-note">No ' + esc(fsDisc) + ' equipment in Asset Master yet.</div>') + '</div>' +
+      '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" onclick="GHQ.fsSave()">Save</button></div>');
+  }
+  function fsCopy(f) { var x = fsDiag(f, fsDisc); if (x && $('fs-path')) $('fs-path').value = (x.path || []).join('\n'); }
+  function fsFilter(v) { v = String(v || '').toLowerCase(); Array.prototype.forEach.call(document.querySelectorAll('#fs-list .fs-row'), function (r) { r.style.display = !v || r.getAttribute('data-q').indexOf(v) >= 0 ? 'flex' : 'none'; }); }
+  function fsSave() {
+    var ln = function (k) { return (($(k) || {}).value || '').split('\n').map(function (x) { return x.replace(/[>|]/g, '-').trim(); }).filter(function (x) { return x; }); };
+    var assign = [], unassign = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#fs-list input[type=checkbox]'), function (c) { var was = c.getAttribute('data-was') === '1', id = c.getAttribute('data-id'); if (c.checked && !was) assign.push(id); else if (!c.checked && was) unassign.push(id); });
+    var body = { floor: fsFloor, disc: fsDisc, path: ln('fs-path'), br: ln('fs-br'), assign: assign, unassign: unassign };
+    if (LOCAL) {                                         // preview / test mode: keep it on this device only
+      fsl.list = fsl.list.filter(function (x) { return !(x.floor === body.floor && x.disc === body.disc); });
+      if (body.path.length || body.br.length) fsl.list.push({ floor: body.floor, disc: body.disc, path: body.path, br: body.br, by: session.name, at: '' });
+      assets.items.forEach(function (a) { if (assign.indexOf(a.id) >= 0) a.floor = fsFloor; if (unassign.indexOf(a.id) >= 0 && a.floor === fsFloor) delete a.floor; });
+      LS.set('ghq_fsld', fsl); LS.set('ghq_assets', assets); closeModal(); renderFs(); toast('✔ Saved (this device only)'); return;
+    }
+    if (!navigator.onLine) { toast('Internet required'); return; }
+    api('fsld_save', body).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); toast('✔ Floor SLD saved'); closeModal(); return Promise.all([pullAssets(), fsPull()]); }).then(renderFs).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
+  }
   window.GHQ = {
+    fsSel: fsSel, fsForm: fsForm, fsSave: fsSave, fsCopy: fsCopy, fsFilter: fsFilter, _fs: function () { return [!!$('screen-fsld'), !!$('menu-fsld')]; },
     pptReport: pptReport, ppmExcel: ppmExcel, rcRun: rcRun, rcMon: function (v) { if (/^\d{4}-\d{2}$/.test(v)) { RC_MON = v; renderRc(); } }, rcDay: function (v) { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { RC_DAY = v; var l = $('rc-wk-lbl'); if (l) l.textContent = 'Week: ' + weekRange(v).label; } }, rcRefresh: function () { toast('Refreshing…'); rcPull().then(renderRc); }, repDl: repDl, ppmPdf: ppmPdf, _rc: function () { return [rcIsAdmin(), !!$('screen-rc'), !!$('menu-rc')]; },
     weeklyPackage: weeklyPackage, wkLabel: function (v) { var el = $('wk-lbl'); if (el && /^\d{4}-\d{2}-\d{2}$/.test(v)) el.textContent = 'Week: ' + weekRange(v).label; },
     nmaeycHlp: nmaeycHlp, _nmData: function (e, w, b, evs) { [[elecData, e], [waterData, w], [btuData, b]].forEach(function (x) { Object.keys(x[0]).forEach(function (k) { delete x[0][k]; }); Object.keys(x[1]).forEach(function (k) { x[0][k] = x[1][k]; }); }); evs.forEach(function (v) { events.push(v); }); },
