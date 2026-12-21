@@ -4516,7 +4516,11 @@
   }
   function fsExample() {
     var c = fsCode(fsFloor);
-    return ['RM-03 (W) | Riser', 'RM-04 (S) | Riser', 'TAP-OFF BOX | Tap-off | | RM-03 (W) ; RM-04 (S) | 630A', c + ' ATS PANEL-1 | ATS | ' + c + 'M09 | TAP-OFF BOX', c + ' COMMON PANEL-1 | Panel | ' + c + 'Q02 | ' + c + ' ATS PANEL-1', c + ' HVAC PANEL-1 | Panel | ' + c + 'Q02 | ' + c + ' ATS PANEL-1', 'LDB-1/' + c + '-1 | LDB | ' + c + 'Q02 | ' + c + ' COMMON PANEL-1', 'PDB-1/' + c + '-1 | PDB | ' + c + 'Q02 | ' + c + ' COMMON PANEL-1'].join('\n');
+    return ['HT PANEL | Source', 'TR-16 | Transformer | | HT PANEL', 'TR-18 | Transformer | | HT PANEL', 'RM-03 (W) | Riser | | TR-16', 'RM-04 (S) | Riser | | TR-18',
+      c + ' TAP-OFF BOX (W) | Tap-off | | RM-03 (W) | 630A', c + ' TAP-OFF BOX (S) | Tap-off | | RM-04 (S) | 630A',
+      c + ' ATS PANEL-1 | ATS | ' + c + 'M09 | ' + c + ' TAP-OFF BOX (W) ; ' + c + ' TAP-OFF BOX (S)',
+      c + ' COMMON PANEL-1 | Panel | ' + c + 'Q02 | ' + c + ' ATS PANEL-1', c + ' HVAC PANEL-1 | Panel | ' + c + 'Q02 | ' + c + ' ATS PANEL-1',
+      'LDB-1/' + c + '-1 | LDB | ' + c + 'Q02 | ' + c + ' COMMON PANEL-1', 'PDB-1/' + c + '-1 | PDB | ' + c + 'Q02 | ' + c + ' COMMON PANEL-1'].join('\n');
   }
   function fsForm() {
     if (!fsAdmin()) { toast('Only Admin can edit the floor SLD'); return; }
