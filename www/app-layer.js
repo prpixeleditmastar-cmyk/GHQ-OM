@@ -4452,8 +4452,8 @@
     if (fsRest.length) {
       h += '<div class="sub-section-header" style="margin-top:12px">Equipment on this floor · ' + fsRest.length + '</div><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' + fsRest.slice().sort(function (a, b) { return String(a.tag || a.name).localeCompare(String(b.tag || b.name), undefined, { numeric: true }); }).map(function (a) {
         var fr = a.sld && (a.sld.path || []).length ? a.sld.path[a.sld.path.length - 1] : '';
-        return '<div onclick="GHQ.astShow(\'' + esc(a.id) + '\')" style="cursor:pointer;display:flex;align-items:center;gap:10px;border:1.5px solid #60a5fa;background:rgba(96,165,250,.08);border-radius:8px;padding:9px 12px"><div style="flex:1;min-width:0"><div style="font-size:.84rem;font-weight:700;color:#e2e8f0;overflow-wrap:anywhere">' + esc(a.tag || a.name) + '</div><div style="font-size:.7rem;color:var(--text-muted);overflow-wrap:anywhere">' + esc((a.tag ? a.name : '') + (a.loc ? (a.tag ? ' · ' : '') + a.loc : '')) + (fr ? ' · from ' + esc(fr) : '') + '</div></div><span style="color:#60a5fa;font-size:.8rem">SLD ›</span></div>';
-      }).join('') + '</div><div class="ghq-note" style="font-size:.66rem">Tap an equipment to open its details and its own power SLD.</div>';
+        return '<div onclick="GHQ.fsEqSld(\'' + esc(a.id) + '\')" style="cursor:pointer;display:flex;align-items:center;gap:10px;border:1.5px solid #60a5fa;background:rgba(96,165,250,.08);border-radius:8px;padding:9px 12px"><div style="flex:1;min-width:0"><div style="font-size:.84rem;font-weight:700;color:#e2e8f0;overflow-wrap:anywhere">' + esc(a.tag || a.name) + '</div><div style="font-size:.7rem;color:var(--text-muted);overflow-wrap:anywhere">' + esc((a.tag ? a.name : '') + (a.loc ? (a.tag ? ' · ' : '') + a.loc : '')) + (fr ? ' · from ' + esc(fr) : '') + '</div></div><span style="color:#60a5fa;font-size:.8rem">SLD ›</span></div>';
+      }).join('') + '</div><div class="ghq-note" style="font-size:.66rem">Tap an equipment to open its power supply SLD.</div>';
     }
     if (fsAdmin()) h += '<button class="ghq-btn" style="margin-top:10px;width:100%" onclick="GHQ.fsForm()"><i class="fa-solid fa-pen"></i> ' + (nodes.length || eq.length ? 'Edit' : 'Add') + ' ' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + ' SLD</button>';
     el.innerHTML = h;
@@ -4462,7 +4462,7 @@
   /* a box was tapped */
   function fsNode(i) {
     var n = fsCur[i]; if (!n) return;
-    if (n.asset && !fsIsDb(n)) { closeModal(); astShow(n.asset.id); return; }
+    if (n.asset && !fsIsDb(n)) { fsEqSld(n.asset.id); return; }
     var kids = fsCur.filter(function (x) { return x.parents.indexOf(i) >= 0; }), sc = fsIsDb(n) ? fsSch(fsFloor, fsDisc, n.name) : null, row = function (l, v) { return v ? '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;padding:3px 0;border-bottom:1px dashed rgba(212,175,55,.15)"><span style="color:var(--text-muted)">' + l + '</span><b style="color:#e2e8f0;text-align:right">' + esc(v) + '</b></div>' : ''; };
     var h = '<h3 class="ghq-h3">' + esc(n.name) + '</h3><div class="ghq-note">' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + '</div>' + row('Type', n.type) + row('Location', n.loc) + row('Rating', n.rating) + row('Fed from', n.from.join(', ')) + row('Feeds', kids.map(function (k) { return k.name; }).join(', '));
     if (n.bad.length) h += '<div class="ghq-note" style="color:#fbbf24">Not found on this floor: ' + esc(n.bad.join(', ')) + '</div>';
@@ -4470,7 +4470,7 @@
       h += '<div class="sub-section-header" style="margin-top:10px">DB schedule' + (fsAdmin() ? ' <a href="javascript:GHQ.fsSchForm(' + i + ')" style="float:right;color:var(--gold-light);font-size:.74rem">' + (sc ? '✎ Edit' : '+ Add') + '</a>' : '') + '</div>';
       h += sc ? fsSchHtml(sc.data, n) + '<div class="ghq-note" style="font-size:.66rem">Updated by ' + esc(sc.by || '') + (sc.at ? ' · ' + esc(sc.at) : '') + '</div>' : '<div class="ghq-note">Schedule is not added yet.</div>';
     }
-    if (n.asset) h += '<button class="ghq-btn" style="margin-top:10px;width:100%" onclick="GHQ.astShow(\'' + esc(n.asset.id) + '\')">Equipment details &amp; SLD · ' + esc(n.asset.tag || n.asset.name) + '</button>';
+    if (n.asset) h += '<button class="ghq-btn" style="margin-top:10px;width:100%" onclick="GHQ.fsEqSld(\'' + esc(n.asset.id) + '\')">Equipment SLD · ' + esc(n.asset.tag || n.asset.name) + '</button>';
     h += '<button class="ghq-btn ghost" style="margin-top:10px;width:100%" onclick="GHQ.closeModal()">Close</button>';
     closeModal(); modal(h);
   }
@@ -4577,8 +4577,16 @@
     api('fsld_save', body).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); toast('✔ Floor SLD saved'); closeModal(); return Promise.all([pullAssets(), fsPull()]); }).then(renderFs).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
   }
 
+  /* only the power-supply SLD of one equipment (no asset details / QR) */
+  function fsEqSld(id) {
+    var a = assets.items.filter(function (x) { return x.id === id; })[0]; if (!a) return;
+    closeModal();
+    modal('<h3 class="ghq-h3">' + esc(a.tag || a.name) + '</h3><div class="ghq-note">' + esc((a.tag ? a.name : '') + (a.loc ? (a.tag ? ' · ' : '') + a.loc : '')) + '</div>' +
+      '<div class="sub-section-header" style="margin-top:6px">Power supply · SLD' + (canSld() ? ' <a href="javascript:GHQ.astSldForm(\'' + esc(a.id) + '\')" style="float:right;color:var(--gold-light);font-size:.74rem">' + (a.sld && ((a.sld.path || []).length || (a.sld.br || []).length) ? '✎ Edit' : '+ Add SLD') + '</a>' : '') + '</div>' + sldHtml(a) +
+      '<button class="ghq-btn ghost" style="margin-top:10px;width:100%" onclick="GHQ.closeModal()">Close</button>');
+  }
   window.GHQ = {
-    fsSel: fsSel, fsForm: fsForm, fsSave: fsSave, fsCopy: fsCopy, fsFilter: fsFilter, fsNode: fsNode, fsSchForm: fsSchForm, fsSchSave: fsSchSave, fsEx: fsEx, _fs: function () { return [!!$('screen-fsld'), !!$('menu-fsld')]; },
+    fsSel: fsSel, fsEqSld: fsEqSld, fsForm: fsForm, fsSave: fsSave, fsCopy: fsCopy, fsFilter: fsFilter, fsNode: fsNode, fsSchForm: fsSchForm, fsSchSave: fsSchSave, fsEx: fsEx, _fs: function () { return [!!$('screen-fsld'), !!$('menu-fsld')]; },
     pptReport: pptReport, ppmExcel: ppmExcel, rcRun: rcRun, rcMon: function (v) { if (/^\d{4}-\d{2}$/.test(v)) { RC_MON = v; renderRc(); } }, rcDay: function (v) { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { RC_DAY = v; var l = $('rc-wk-lbl'); if (l) l.textContent = 'Week: ' + weekRange(v).label; } }, rcRefresh: function () { toast('Refreshing…'); rcPull().then(renderRc); }, repDl: repDl, ppmPdf: ppmPdf, _rc: function () { return [rcIsAdmin(), !!$('screen-rc'), !!$('menu-rc')]; },
     weeklyPackage: weeklyPackage, wkLabel: function (v) { var el = $('wk-lbl'); if (el && /^\d{4}-\d{2}-\d{2}$/.test(v)) el.textContent = 'Week: ' + weekRange(v).label; },
     nmaeycHlp: nmaeycHlp, _nmData: function (e, w, b, evs) { [[elecData, e], [waterData, w], [btuData, b]].forEach(function (x) { Object.keys(x[0]).forEach(function (k) { delete x[0][k]; }); Object.keys(x[1]).forEach(function (k) { x[0][k] = x[1][k]; }); }); evs.forEach(function (v) { events.push(v); }); },
