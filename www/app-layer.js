@@ -4336,7 +4336,7 @@
      A floor is a set of boxes (riser → tap-off → ATS → panels → LDB / PDB) drawn as a tree. Tap an LDB / PDB to open its circuit schedule.
      Everyone views, only Admin edits. ---------- */
   var FS_FLOORS = ['B4', 'B3', 'B2', 'B1', 'G', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'], FS_DISC = ['Electrical', 'HVAC', 'Plumbing'];
-  var FS_ICON = { Electrical: 'fa-bolt', HVAC: 'fa-fan', Plumbing: 'fa-droplet' }, fsl = LS.get('ghq_fsld', { list: [], sch: [], canEdit: false }), fsDisc = 'Electrical', fsFloor = 'G', fsCur = [];
+  var FS_ICON = { Electrical: 'fa-bolt', HVAC: 'fa-fan', Plumbing: 'fa-droplet' }, fsl = LS.get('ghq_fsld', { list: [], sch: [], canEdit: false }), fsDisc = 'Electrical', fsFloor = 'G', fsCur = [], fsRest = [];
   if (!fsl.sch) fsl.sch = [];
   var FS_PH = { R: ['#ef4444', 'R-Phase'], Y: ['#eab308', 'Y-Phase'], B: ['#3b82f6', 'B-Phase'] };
   function fsName(f) { return f === 'G' ? 'Ground floor' : /^B\d/.test(f) ? 'Basement ' + f.slice(1) : 'Floor ' + f; }
@@ -4411,12 +4411,7 @@
     var byKey = {};
     assets.items.forEach(function (a) { [a.tag, a.name].forEach(function (k) { k = fsKey(k); if (k && (!byKey[k] || (a.cat === d && byKey[k].cat !== d))) byKey[k] = a; }); });
     var used = {}; nodes.forEach(function (n) { var a = byKey[fsKey(n.name)]; if (a) { n.asset = a; used[a.id] = 1; } });
-    var nk = {}; nodes.forEach(function (n, i) { nk[fsKey(n.name)] = i; });
-    fsEquip(f, d).forEach(function (a) {
-      if (used[a.id]) return;
-      var fr = a.sld && (a.sld.path || []).length ? a.sld.path[a.sld.path.length - 1] : '', pi = fr ? nk[fsKey(fr)] : undefined;
-      nodes.push({ name: a.tag || a.name, sub: a.tag ? a.name : '', type: 'Equipment', loc: a.loc || '', rating: '', from: fr ? [fr] : [], parents: pi !== undefined ? [pi] : [], bad: [], asset: a, virt: true, last: pi === undefined });
-    });
+    fsRest = fsEquip(f, d).filter(function (x) { return !used[x.id]; });   // equipment of this floor that is not already a box in the diagram → listed one below the other
     return nodes;
   }
   function fsSvg(nodes, f, d) {
@@ -4447,12 +4442,18 @@
       var on = f === fsFloor, has = !!fsDiag(f, fsDisc) || fsEquip(f, fsDisc).length;
       return '<button onclick="GHQ.fsSel(\'f\',\'' + f + '\')" style="flex:0 0 auto;min-width:42px;padding:8px 10px;border-radius:8px;border:1.5px solid ' + (on ? 'var(--gold-primary)' : 'rgba(226,232,240,.3)') + ';background:' + (on ? 'rgba(212,175,55,.22)' : 'rgba(255,255,255,.04)') + ';color:' + (on ? 'var(--gold-light)' : '#e2e8f0') + ';font-weight:700;font-size:.8rem;position:relative">' + f + (has ? '<span style="position:absolute;top:2px;right:4px;width:6px;height:6px;border-radius:50%;background:#34d399"></span>' : '') + '</button>';
     }).join('') + '</div>';
-    h += '<div class="section-title"><span>' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + '</span><span style="font-size:.72rem;color:var(--cyan)">' + nodes.filter(function (n) { return !n.virt; }).length + ' boxes · ' + eq.length + ' equipment</span></div>';
+    h += '<div class="section-title"><span>' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + '</span><span style="font-size:.72rem;color:var(--cyan)">' + nodes.length + ' boxes · ' + eq.length + ' equipment</span></div>';
     if (!nodes.length) h += '<div class="ghq-note">SLD is not added for this floor yet.' + (fsAdmin() ? '' : ' Admin can add it.') + '</div>';
     else {
       h += '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;background:rgba(0,0,0,.18);border-radius:10px;padding:8px 4px">' + fsSvg(nodes, fsFloor, fsDisc) + '</div>' +
-        '<div class="ghq-note" style="font-size:.66rem">Swipe sideways to see the whole diagram. Tap a box: boxes marked ↗ (blue = equipment on this floor) open that equipment\'s details and its own SLD. ' + (fsDisc === 'Electrical' ? 'Green ▦ boxes (LDB / PDB) open the circuit schedule; ▦✔ means the schedule is filled.' : '') + '</div>' +
+        '<div class="ghq-note" style="font-size:.66rem">Swipe sideways to see the whole diagram. Tap a box for details; boxes marked ↗ open that equipment\'s own SLD. ' + (fsDisc === 'Electrical' ? 'Green ▦ boxes (LDB / PDB) open the circuit schedule; ▦✔ means the schedule is filled.' : '') + '</div>' +
         (d && d.by ? '<div class="ghq-note" style="font-size:.66rem">Updated by ' + esc(d.by) + (d.at ? ' · ' + esc(d.at) : '') + '</div>' : '');
+    }
+    if (fsRest.length) {
+      h += '<div class="sub-section-header" style="margin-top:12px">Equipment on this floor · ' + fsRest.length + '</div><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' + fsRest.slice().sort(function (a, b) { return String(a.tag || a.name).localeCompare(String(b.tag || b.name), undefined, { numeric: true }); }).map(function (a) {
+        var fr = a.sld && (a.sld.path || []).length ? a.sld.path[a.sld.path.length - 1] : '';
+        return '<div onclick="GHQ.astShow(\'' + esc(a.id) + '\')" style="cursor:pointer;display:flex;align-items:center;gap:10px;border:1.5px solid #60a5fa;background:rgba(96,165,250,.08);border-radius:8px;padding:9px 12px"><div style="flex:1;min-width:0"><div style="font-size:.84rem;font-weight:700;color:#e2e8f0;overflow-wrap:anywhere">' + esc(a.tag || a.name) + '</div><div style="font-size:.7rem;color:var(--text-muted);overflow-wrap:anywhere">' + esc((a.tag ? a.name : '') + (a.loc ? (a.tag ? ' · ' : '') + a.loc : '')) + (fr ? ' · from ' + esc(fr) : '') + '</div></div><span style="color:#60a5fa;font-size:.8rem">SLD ›</span></div>';
+      }).join('') + '</div><div class="ghq-note" style="font-size:.66rem">Tap an equipment to open its details and its own power SLD.</div>';
     }
     if (fsAdmin()) h += '<button class="ghq-btn" style="margin-top:10px;width:100%" onclick="GHQ.fsForm()"><i class="fa-solid fa-pen"></i> ' + (nodes.length || eq.length ? 'Edit' : 'Add') + ' ' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + ' SLD</button>';
     el.innerHTML = h;
