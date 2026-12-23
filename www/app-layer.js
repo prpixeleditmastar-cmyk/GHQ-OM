@@ -4403,18 +4403,18 @@
   }
   function fsTone(n) {
     var t = (n.type + ' ' + n.name).toLowerCase();
-    return n.virt ? '#60a5fa' : fsIsDb(n) ? '#34d399' : /riser|source|rm-|transformer|dg|ups/.test(t) ? '#fbbf24' : /tap/.test(t) ? '#fb923c' : /ats|changeover/.test(t) ? '#22d3ee' : /hvac|chiller|ahu|pump|tank|riser/.test(t) ? '#a78bfa' : '#e2e8f0';
+    return n.hi ? '#d4af37' : n.virt ? '#60a5fa' : fsIsDb(n) ? '#34d399' : /riser|source|rm-|transformer|dg|ups/.test(t) ? '#fbbf24' : /tap/.test(t) ? '#fb923c' : /ats|changeover/.test(t) ? '#22d3ee' : /hvac|chiller|ahu|pump|tank|riser/.test(t) ? '#a78bfa' : '#e2e8f0';
   }
   function fsKey(x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
   /* link boxes to Asset Master equipment (by tag or name) and add the floor's other equipment under the box that feeds them */
   function fsAugment(nodes, f, d) {
     var byKey = {};
     assets.items.forEach(function (a) { [a.tag, a.name].forEach(function (k) { k = fsKey(k); if (k && (!byKey[k] || (a.cat === d && byKey[k].cat !== d))) byKey[k] = a; }); });
-    var used = {}; nodes.forEach(function (n) { var a = byKey[fsKey(n.name)]; if (a) { n.asset = a; used[a.id] = 1; } });
+    var used = {};   // boxes of the diagram are NOT linked to Asset Master any more
     fsRest = fsEquip(f, d).filter(function (x) { return !used[x.id]; });   // equipment of this floor that is not already a box in the diagram → listed one below the other
     return nodes;
   }
-  function fsSvg(nodes, f, d) {
+  function fsSvg(nodes, f, d, noTap) {
     var L = fsLayout(nodes), o = [], e = [];
     nodes.forEach(function (n, i) {
       n.parents.forEach(function (p) {
@@ -4423,9 +4423,9 @@
       });
     });
     nodes.forEach(function (n, i) {
-      var q = L.pos[i], c = fsTone(n), db = fsIsDb(n), has = db && !!fsSch(f, d, n.name), nm = fsWrap(n.name, 19), sub = [n.sub || (n.asset && n.asset.tag && fsKey(n.asset.tag) !== fsKey(n.name) ? n.asset.tag : ''), n.loc ? '(' + n.loc + ')' : '', n.rating].filter(function (x) { return x; }).join(' · ');
+      var q = L.pos[i], c = fsTone(n), db = !noTap && fsIsDb(n), has = db && !!fsSch(f, d, n.name), nm = fsWrap(n.name, 19), sub = [n.sub || (n.asset && n.asset.tag && fsKey(n.asset.tag) !== fsKey(n.name) ? n.asset.tag : ''), n.loc ? '(' + n.loc + ')' : '', n.rating].filter(function (x) { return x; }).join(' · ');
       var tx = q.x + L.W / 2, ty = q.y + 14 + (nm.length === 1 ? 5 : 0);
-      o.push('<g onclick="GHQ.fsNode(' + i + ')" style="cursor:pointer"><rect x="' + q.x + '" y="' + q.y + '" width="' + L.W + '" height="' + L.H + '" rx="6" fill="' + c + '" fill-opacity="' + (db ? .16 : .08) + '" stroke="' + c + '" stroke-width="' + (db ? 1.8 : 1.3) + '"' + (n.bad.length ? ' stroke-dasharray="4 3"' : '') + '/>' +
+      o.push('<g' + (noTap ? '' : ' onclick="GHQ.fsNode(' + i + ')" style="cursor:pointer"') + '><rect x="' + q.x + '" y="' + q.y + '" width="' + L.W + '" height="' + L.H + '" rx="6" fill="' + c + '" fill-opacity="' + (db ? .16 : .08) + '" stroke="' + c + '" stroke-width="' + (db ? 1.8 : 1.3) + '"' + (n.bad.length ? ' stroke-dasharray="4 3"' : '') + '/>' +
         nm.map(function (l, k) { return '<text x="' + tx + '" y="' + (ty + k * 12) + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="#e2e8f0">' + esc(l) + '</text>'; }).join('') +
         (sub ? '<text x="' + tx + '" y="' + (q.y + L.H - 7) + '" text-anchor="middle" font-size="9" fill="#94a3b8">' + esc(sub.length > 26 ? sub.slice(0, 25) + '…' : sub) + '</text>' : '') +
         (n.asset && !db ? '<text x="' + (q.x + L.W - 5) + '" y="' + (q.y + 11) + '" text-anchor="end" font-size="10" fill="#60a5fa">↗</text>' : '') + (db ? '<text x="' + (q.x + L.W - 5) + '" y="' + (q.y + 11) + '" text-anchor="end" font-size="9" fill="' + (has ? '#34d399' : '#94a3b8') + '">' + (has ? '▦✔' : '▦') + '</text>' : '') + '</g>');
@@ -4446,7 +4446,7 @@
     if (!nodes.length) h += '<div class="ghq-note">SLD is not added for this floor yet.' + (fsAdmin() ? '' : ' Admin can add it.') + '</div>';
     else {
       h += '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;background:rgba(0,0,0,.18);border-radius:10px;padding:8px 4px">' + fsSvg(nodes, fsFloor, fsDisc) + '</div>' +
-        '<div class="ghq-note" style="font-size:.66rem">Swipe sideways to see the whole diagram. Tap a box for details; boxes marked ↗ open that equipment\'s own SLD. ' + (fsDisc === 'Electrical' ? 'Green ▦ boxes (LDB / PDB) open the circuit schedule; ▦✔ means the schedule is filled.' : '') + '</div>' +
+        '<div class="ghq-note" style="font-size:.66rem">Swipe sideways to see the whole diagram. Tap a box for details. Tap an equipment below to open its own SLD. ' + (fsDisc === 'Electrical' ? 'Green ▦ boxes (LDB / PDB) open the circuit schedule; ▦✔ means the schedule is filled.' : '') + '</div>' +
         (d && d.by ? '<div class="ghq-note" style="font-size:.66rem">Updated by ' + esc(d.by) + (d.at ? ' · ' + esc(d.at) : '') + '</div>' : '');
     }
     if (fsRest.length) {
@@ -4577,12 +4577,20 @@
     api('fsld_save', body).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); toast('✔ Floor SLD saved'); closeModal(); return Promise.all([pullAssets(), fsPull()]); }).then(renderFs).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
   }
 
-  /* only the power-supply SLD of one equipment (no asset details / QR) */
+  /* only the power-supply SLD of one equipment, drawn like the floor diagram (no asset details / QR). Only Admin can edit. */
+  function fsGuess(n) { var t = String(n).toLowerCase(); return /(^|[^a-z])ht([^a-z]|$)|source|grid|utility/.test(t) ? 'Source' : /^tr[- ]?\d|transformer/.test(t) ? 'Transformer' : /riser|^rm-/.test(t) ? 'Riser' : /tap/.test(t) ? 'Tap-off' : /ats|changeover/.test(t) ? 'ATS' : 'Panel'; }
   function fsEqSld(id) {
     var a = assets.items.filter(function (x) { return x.id === id; })[0]; if (!a) return;
+    var sl = a.sld || { path: [], br: [] }, path = sl.path || [], br = sl.br || [], me = [a.tag, a.name].filter(function (x) { return x; }).map(fsKey), nodes = [];
+    path.forEach(function (n, i) { nodes.push({ name: n, type: fsGuess(n), loc: '', rating: '', from: i ? [path[i - 1]] : [], parents: i ? [i - 1] : [], bad: [] }); });
+    var last = path.length - 1;
+    if (br.length) br.forEach(function (b) { nodes.push({ name: b, type: 'Equipment', loc: '', rating: '', from: [], parents: last >= 0 ? [last] : [], bad: [], hi: me.indexOf(fsKey(b)) >= 0 }); });
+    else nodes.push({ name: a.tag || a.name, sub: a.tag ? a.name : '', type: 'Equipment', loc: '', rating: '', from: [], parents: last >= 0 ? [last] : [], bad: [], hi: true });
+    var has = path.length || br.length;
     closeModal();
     modal('<h3 class="ghq-h3">' + esc(a.tag || a.name) + '</h3><div class="ghq-note">' + esc((a.tag ? a.name : '') + (a.loc ? (a.tag ? ' · ' : '') + a.loc : '')) + '</div>' +
-      '<div class="sub-section-header" style="margin-top:6px">Power supply · SLD' + (canSld() ? ' <a href="javascript:GHQ.astSldForm(\'' + esc(a.id) + '\')" style="float:right;color:var(--gold-light);font-size:.74rem">' + (a.sld && ((a.sld.path || []).length || (a.sld.br || []).length) ? '✎ Edit' : '+ Add SLD') + '</a>' : '') + '</div>' + sldHtml(a) +
+      '<div class="sub-section-header" style="margin-top:6px">Power supply · SLD' + (fsAdmin() ? ' <a href="javascript:GHQ.astSldForm(\'' + esc(a.id) + '\')" style="float:right;color:var(--gold-light);font-size:.74rem">' + (has ? '✎ Edit' : '+ Add SLD') + '</a>' : '') + '</div>' +
+      (has ? '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;background:rgba(0,0,0,.18);border-radius:10px;padding:8px 4px">' + fsSvg(nodes, fsFloor, fsDisc, true) + '</div>' + (sl.by ? '<div class="ghq-note" style="margin-top:4px;font-size:.66rem">Updated by ' + esc(sl.by) + (sl.at ? ' · ' + esc(sl.at) : '') + '</div>' : '') : '<div class="ghq-note">SLD is not added yet.' + (fsAdmin() ? '' : ' Admin can add it.') + '</div>') +
       '<button class="ghq-btn ghost" style="margin-top:10px;width:100%" onclick="GHQ.closeModal()">Close</button>');
   }
   window.GHQ = {
