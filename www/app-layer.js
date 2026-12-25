@@ -3214,13 +3214,13 @@
   /* ---------- Assets: equipment register per category, QR labels, QR scan ---------- */
   var LOGO_B64 = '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';
   try { var lb = atob(LOGO_B64), lu = new Uint8Array(lb.length); for (var li = 0; li < lb.length; li++) lu[li] = lb.charCodeAt(li); if (window.XlsxLite) window.XlsxLite.logo = lu; } catch (e) {}
-  var assets = LS.get('ghq_assets', { cats: ['Electrical', 'HVAC', 'Plumbing', 'Other'], items: [], canEdit: false }), astCat = null, astQ = '', scanStream = null, scanTimer = null;
+  var assets = LS.get('ghq_assets', { cats: ['Electrical', 'HVAC', 'Plumbing', 'VT', 'Other'], items: [], canEdit: false }), astCat = null, astQ = '', scanStream = null, scanTimer = null;
   var AST_STATUS = ['Running', 'Standby', 'Under Maintenance', 'Breakdown', 'Scrapped'];
   function pullAssets() {
     if (LOCAL || !session) return Promise.resolve();
     return api('asset_list').then(function (r) {
       if (!r || !r.ok || !Array.isArray(r.items)) return;
-      assets = { cats: r.cats, items: r.items, canEdit: !!r.canEdit, canSld: !!r.canSld }; LS.set('ghq_assets', assets);
+      assets = { cats: r.cats, items: r.items, canEdit: !!r.canEdit, canSld: !!r.canSld }; LS.set('ghq_assets', assets); fsPull();
       var sc = $('screen-assets'); if (sc && sc.classList.contains('active') && !$('ghq-ov')) renderAssets();
     }).catch(function () {});
   }
@@ -3290,42 +3290,6 @@
     })(p);
     toast('Preparing ' + pages + ' page' + (pages > 1 ? 's' : '') + ' of QR labels…');
   }
-  /* ---- SLD (single line diagram): power path from the source down to the equipment; only Supervisor edits ---- */
-  function canSld() { return !!(session && (session.role === 'supervisor' || String(session.work || '').toLowerCase() === 'supervisor' || isAdm())); }
-  function sldHtml(a) {
-    var s = a.sld; if (!s || (!(s.path || []).length && !(s.br || []).length)) return '<div class="ghq-note">SLD is not added yet.</div>';
-    var me = [a.tag, a.name].filter(function (x) { return x; }).map(function (x) { return String(x).toLowerCase(); });
-    var box = function (t, hi, small) { return '<div style="border:1.5px solid ' + (hi ? 'var(--gold-primary)' : 'rgba(226,232,240,.55)') + ';background:' + (hi ? 'rgba(212,175,55,.18)' : 'rgba(255,255,255,.04)') + ';border-radius:6px;padding:' + (small ? '5px 6px' : '8px 10px') + ';font-size:' + (small ? '.66rem' : '.8rem') + ';font-weight:' + (hi ? '800' : '600') + ';color:#e2e8f0;text-align:center;' + (small ? 'flex:1;min-width:70px' : 'min-width:150px;max-width:92%') + '">' + esc(t) + '</div>'; };
-    var arrow = '<div style="color:var(--gold-light);line-height:1;font-size:1rem;margin:1px 0">↓</div>';
-    var h = '<div style="display:flex;flex-direction:column;align-items:center;gap:0;background:rgba(0,0,0,.18);border-radius:10px;padding:10px 6px">';
-    (s.path || []).forEach(function (n, i) { h += (i ? arrow : '') + box(n, false); });
-    if ((s.br || []).length) h += ((s.path || []).length ? arrow : '') + '<div style="display:flex;flex-wrap:wrap;gap:4px;width:100%;justify-content:center">' + s.br.map(function (b) { return box(b, me.indexOf(b.toLowerCase()) >= 0, true); }).join('') + '</div>';
-    else h += ((s.path || []).length ? arrow : '') + box((a.tag ? a.tag + ' · ' : '') + a.name, true);
-    h += '</div>' + (s.by ? '<div class="ghq-note" style="margin-top:4px;font-size:.66rem">Updated by ' + esc(s.by) + (s.at ? ' · ' + esc(s.at) : '') + '</div>' : '');
-    return h;
-  }
-  function astSldForm(id) {
-    if (!canSld()) { toast('Only the Supervisor can edit the SLD'); return; }
-    var a = assets.items.filter(function (x) { return x.id === id; })[0]; if (!a) return;
-    var s = a.sld || { path: [], br: [] }, others = assets.items.filter(function (x) { return x.id !== id && x.sld && ((x.sld.path || []).length || (x.sld.br || []).length); });
-    closeModal();
-    modal('<h3 class="ghq-h3">SLD · ' + esc(a.name) + '</h3><div class="ghq-note">Power path from the source, one panel per line, top to bottom (e.g. HT PANEL, TR-16, MLTP-S1 …). The equipment itself is added at the bottom automatically.</div>' +
-      (others.length ? '<label class="ghq-lbl">Copy from another equipment</label><select id="sld-copy" class="cal-select" style="width:100%" onchange="GHQ.sldCopy(this.value)"><option value="">— choose —</option>' + others.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc((x.tag ? x.tag + ' · ' : '') + x.name) + '</option>'; }).join('') + '</select>' : '') +
-      '<label class="ghq-lbl">Power path (top = source) *</label><textarea id="sld-path" class="ghq-input" rows="8" placeholder="HT PANEL&#10;TR-16&#10;MLTP-S1&#10;L11 ATS-01 (ER-L11M09)">' + esc((s.path || []).join('\n')) + '</textarea>' +
-      '<label class="ghq-lbl">Also feeds / bottom boxes (optional, one per line — e.g. DRIVER 01 … DRIVER 06)</label><textarea id="sld-br" class="ghq-input" rows="4">' + esc((s.br || []).join('\n')) + '</textarea>' +
-      '<div class="ghq-grid2" style="margin-top:8px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" onclick="GHQ.sldSave(\'' + esc(id) + '\')">Save SLD</button></div>');
-  }
-  function sldCopy(src) {
-    var a = assets.items.filter(function (x) { return x.id === src; })[0]; if (!a || !a.sld) return;
-    $('sld-path').value = (a.sld.path || []).join('\n'); $('sld-br').value = '';
-  }
-  function sldSave(id) {
-    var ln = function (k) { return (($(k) || {}).value || '').split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x; }); };
-    if (!navigator.onLine) { toast('Internet required'); return; }
-    api('asset_sld_save', { id: id, path: ln('sld-path'), br: ln('sld-br') }).then(function (r) {
-      if (!r.ok) throw new Error(r.error || 'error'); toast('✔ SLD saved'); closeModal(); return pullAssets().then(function () { astShow(id); });
-    }).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
-  }
   /* details */
   function astShow(id) {
     var cached = assets.items.filter(function (x) { return x.id === id; })[0];
@@ -3333,7 +3297,7 @@
       var row = function (l, v) { return v ? '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;padding:3px 0;border-bottom:1px dashed rgba(212,175,55,.15)"><span style="color:var(--text-muted)">' + l + '</span><b style="color:#e2e8f0;text-align:right">' + esc(v) + '</b></div>' : ''; };
       var today = ymdOf(new Date()), p = a.ppm, h = '<h3 class="ghq-h3">' + esc(a.name) + '</h3><div class="ghq-note">' + esc(a.cat) + ' · ' + esc(a.id) + '</div><div style="text-align:center"><canvas id="ast-qr" style="max-width:190px;width:60%;border:6px solid #fff;border-radius:6px"></canvas></div>' +
         row('Tag', a.tag) + row('Make', a.make) + row('Model', a.model) + row('Serial no', a.serial) + row('Capacity / rating', a.cap) + row('Location', a.loc) + row('Floor', a.floor ? fsName(a.floor) : '') + row('Installed on', a.inst ? fmtDate(a.inst, a.inst) : '') + row('Vendor / AMC', a.vendor) + row('Status', a.status) + row('Remarks', a.rem);
-      h += '<div class="sub-section-header" style="margin-top:10px">Power supply · SLD' + (canSld() ? ' <a href="javascript:GHQ.astSldForm(\'' + esc(a.id) + '\')" style="float:right;color:var(--gold-light);font-size:.74rem">' + (a.sld && ((a.sld.path || []).length || (a.sld.br || []).length) ? '✎ Edit' : '+ Add SLD') + '</a>' : '') + '</div>' + sldHtml(a);
+      h += fsSldBlock(a);
       h += '<div class="sub-section-header" style="margin-top:10px">Preventive maintenance</div>';
       if (a.ppm === undefined) h += '<div class="ghq-note">Open with internet to see PPM details.</div>';
       else if (!p) h += '<div class="ghq-note">No PPM scheduled for this equipment.</div>';
@@ -4335,22 +4299,21 @@
   /* ---------- Floor-wise SLD: Basement 4..1, Ground, 1..15 x Electrical / HVAC / Plumbing.
      A floor is a set of boxes (riser → tap-off → ATS → panels → LDB / PDB) drawn as a tree. Tap an LDB / PDB to open its circuit schedule.
      Everyone views, only Admin edits. ---------- */
-  var FS_FLOORS = ['B4', 'B3', 'B2', 'B1', 'G', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'], FS_DISC = ['Electrical', 'HVAC', 'Plumbing'];
-  var FS_ICON = { Electrical: 'fa-bolt', HVAC: 'fa-fan', Plumbing: 'fa-droplet' }, fsl = LS.get('ghq_fsld', { list: [], sch: [], canEdit: false }), fsDisc = 'Electrical', fsFloor = 'G', fsCur = [], fsRest = [];
+  var FS_FLOORS = ['B4', 'B3', 'B2', 'B1', 'G', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'], FS_DISC = ['Electrical', 'HVAC', 'Plumbing', 'VT', 'Other'];
+  var FS_ICON = { Electrical: 'fa-bolt', HVAC: 'fa-fan', Plumbing: 'fa-droplet', VT: 'fa-elevator', Other: 'fa-gear' }, fsl = LS.get('ghq_fsld', { sch: [], canEdit: false }), fsDisc = 'Electrical', fsFloor = 'G', fsCur = [], fsCurA = null, fsEditId = '';
   if (!fsl.sch) fsl.sch = [];
   var FS_PH = { R: ['#ef4444', 'R-Phase'], Y: ['#eab308', 'Y-Phase'], B: ['#3b82f6', 'B-Phase'] };
   function fsName(f) { return f === 'G' ? 'Ground floor' : /^B\d/.test(f) ? 'Basement ' + f.slice(1) : 'Floor ' + f; }
   function fsCode(f) { return /^\d+$/.test(f) ? 'L' + p2(+f) : f === 'G' ? 'GF' : f; }
   function fsAdmin() { return !!session && session.role === 'admin'; }
-  function fsDiag(f, d) { return fsl.list.filter(function (x) { return x.floor === f && x.disc === d; })[0] || null; }
-  function fsEquip(f, d) { return assets.items.filter(function (a) { return a.floor === f && a.cat === d; }); }
-  function fsSch(f, d, node) { var k = String(node).toLowerCase(); return fsl.sch.filter(function (x) { return x.floor === f && x.disc === d && String(x.node).toLowerCase() === k; })[0] || null; }
+  function fsEquip(f, d) { return assets.items.filter(function (a) { return a.floor === f && a.cat === d; }).sort(function (a, b) { return String(a.tag || a.name).localeCompare(String(b.tag || b.name), undefined, { numeric: true }); }); }
+  function fsSch(aid, node) { var k = String(node).toLowerCase(); return fsl.sch.filter(function (x) { return x.aid === aid && String(x.node).toLowerCase() === k; })[0] || null; }
   function fsIsDb(n) { return /(^|[^a-z])(l?db|pdb|db|distribution)([^a-z]|$)/i.test(n.type || ''); }
   function injectFs() {
     if (!session) return;
     if (!$('screen-fsld')) {
       var anchor = $('screen-assets') || $('screen-dlog'); if (!anchor) return;
-      anchor.insertAdjacentHTML('afterend', '<section class="screen-view" id="screen-fsld"><div class="op-screen-header"><button class="op-back-btn" onclick="openModule(\'screen-dashboard\')"><i class="fa-solid fa-arrow-left"></i> Dashboard</button><div class="op-title-area" style="text-align:right"><h2>Floor SLD</h2><p>Electrical · HVAC · Plumbing</p></div></div><div id="fs-body" style="padding:0 0 80px"></div></section>');
+      anchor.insertAdjacentHTML('afterend', '<section class="screen-view" id="screen-fsld"><div class="op-screen-header"><button class="op-back-btn" onclick="openModule(\'screen-dashboard\')"><i class="fa-solid fa-arrow-left"></i> Dashboard</button><div class="op-title-area" style="text-align:right"><h2>Floor SLD</h2><p>Floor · Electrical · HVAC · Plumbing · VT · Other</p></div></div><div id="fs-body" style="padding:0 0 80px"></div></section>');
     }
     if (!$('menu-fsld')) {
       var ref = null; Array.prototype.forEach.call(document.querySelectorAll('.menu-item'), function (el) { if (/Handover/i.test(el.textContent)) ref = el; });
@@ -4360,7 +4323,7 @@
   }
   function fsPull() {
     if (LOCAL || !session || !navigator.onLine) return Promise.resolve();
-    return api('fsld_list').then(function (r) { if (r && r.ok && Array.isArray(r.list)) { fsl = { list: r.list, sch: r.sch || [], canEdit: !!r.canEdit }; LS.set('ghq_fsld', fsl); } }).catch(function () {});
+    return api('fsld_list').then(function (r) { if (r && r.ok && Array.isArray(r.sch)) { fsl = { sch: r.sch, canEdit: !!r.canEdit }; LS.set('ghq_fsld', fsl); } }).catch(function () {});
   }
   /* "Name | Type | Location | Fed from (a ; b) | Rating" per line → boxes */
   function fsParse(t) {
@@ -4406,16 +4369,14 @@
     return n.hi ? '#d4af37' : n.virt ? '#60a5fa' : fsIsDb(n) ? '#34d399' : /riser|source|rm-|transformer|dg|ups/.test(t) ? '#fbbf24' : /tap/.test(t) ? '#fb923c' : /ats|changeover/.test(t) ? '#22d3ee' : /hvac|chiller|ahu|pump|tank|riser/.test(t) ? '#a78bfa' : '#e2e8f0';
   }
   function fsKey(x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
-  /* link boxes to Asset Master equipment (by tag or name) and add the floor's other equipment under the box that feeds them */
-  function fsAugment(nodes, f, d) {
-    var byKey = {};
-    assets.items.forEach(function (a) { [a.tag, a.name].forEach(function (k) { k = fsKey(k); if (k && (!byKey[k] || (a.cat === d && byKey[k].cat !== d))) byKey[k] = a; }); });
-    var used = {};   // boxes of the diagram are NOT linked to Asset Master any more
-    fsRest = fsEquip(f, d).filter(function (x) { return !used[x.id]; });   // equipment of this floor that is not already a box in the diagram → listed one below the other
+  /* boxes of one panel's diagram; the box that is the panel / equipment itself is shown in gold */
+  function fsNodesOf(a) {
+    var nodes = a && a.dg && a.dg.text ? fsParse(a.dg.text) : [], me = [a && a.tag, a && a.name].filter(function (x) { return x; }).map(fsKey);
+    nodes.forEach(function (n) { if (me.indexOf(fsKey(n.name)) >= 0) n.hi = true; });
     return nodes;
   }
-  function fsSvg(nodes, f, d, noTap) {
-    var L = fsLayout(nodes), o = [], e = [];
+  function fsSvg(nodes) {
+    var L = fsLayout(nodes), o = [], e = [], aid = fsCurA ? fsCurA.id : '';
     nodes.forEach(function (n, i) {
       n.parents.forEach(function (p) {
         var a = L.pos[p], b = L.pos[i], x1 = a.x + L.W / 2, y1 = a.y + L.H, x2 = b.x + L.W / 2, y2 = b.y, my = y2 - L.GY / 2;
@@ -4423,55 +4384,61 @@
       });
     });
     nodes.forEach(function (n, i) {
-      var q = L.pos[i], c = fsTone(n), db = !noTap && fsIsDb(n), has = db && !!fsSch(f, d, n.name), nm = fsWrap(n.name, 19), sub = [n.sub || (n.asset && n.asset.tag && fsKey(n.asset.tag) !== fsKey(n.name) ? n.asset.tag : ''), n.loc ? '(' + n.loc + ')' : '', n.rating].filter(function (x) { return x; }).join(' · ');
+      var q = L.pos[i], c = fsTone(n), db = fsIsDb(n), has = db && !!fsSch(aid, n.name), nm = fsWrap(n.name, 19), sub = [n.loc ? '(' + n.loc + ')' : '', n.rating].filter(function (x) { return x; }).join(' · ');
       var tx = q.x + L.W / 2, ty = q.y + 14 + (nm.length === 1 ? 5 : 0);
-      o.push('<g' + (noTap ? '' : ' onclick="GHQ.fsNode(' + i + ')" style="cursor:pointer"') + '><rect x="' + q.x + '" y="' + q.y + '" width="' + L.W + '" height="' + L.H + '" rx="6" fill="' + c + '" fill-opacity="' + (db ? .16 : .08) + '" stroke="' + c + '" stroke-width="' + (db ? 1.8 : 1.3) + '"' + (n.bad.length ? ' stroke-dasharray="4 3"' : '') + '/>' +
+      o.push('<g onclick="GHQ.fsNode(' + i + ')" style="cursor:pointer"><rect x="' + q.x + '" y="' + q.y + '" width="' + L.W + '" height="' + L.H + '" rx="6" fill="' + c + '" fill-opacity="' + (db || n.hi ? .16 : .08) + '" stroke="' + c + '" stroke-width="' + (db || n.hi ? 1.8 : 1.3) + '"' + (n.bad.length ? ' stroke-dasharray="4 3"' : '') + '/>' +
         nm.map(function (l, k) { return '<text x="' + tx + '" y="' + (ty + k * 12) + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="#e2e8f0">' + esc(l) + '</text>'; }).join('') +
         (sub ? '<text x="' + tx + '" y="' + (q.y + L.H - 7) + '" text-anchor="middle" font-size="9" fill="#94a3b8">' + esc(sub.length > 26 ? sub.slice(0, 25) + '…' : sub) + '</text>' : '') +
-        (n.asset && !db ? '<text x="' + (q.x + L.W - 5) + '" y="' + (q.y + 11) + '" text-anchor="end" font-size="10" fill="#60a5fa">↗</text>' : '') + (db ? '<text x="' + (q.x + L.W - 5) + '" y="' + (q.y + 11) + '" text-anchor="end" font-size="9" fill="' + (has ? '#34d399' : '#94a3b8') + '">' + (has ? '▦✔' : '▦') + '</text>' : '') + '</g>');
+        (db ? '<text x="' + (q.x + L.W - 5) + '" y="' + (q.y + 11) + '" text-anchor="end" font-size="9" fill="' + (has ? '#34d399' : '#94a3b8') + '">' + (has ? '▦✔' : '▦') + '</text>' : '') + '</g>');
     });
     return '<svg xmlns="http://www.w3.org/2000/svg" width="' + L.w + '" height="' + L.h + '" viewBox="0 0 ' + L.w + ' ' + L.h + '" style="display:block;margin:0 auto">' + e.join('') + o.join('') + '</svg>';
   }
+  /* SLD of one panel / equipment: used by Floor SLD and by the Asset details that open from its QR code */
+  function fsSldBlock(a) {
+    fsCurA = a; var nodes = fsNodesOf(a), has = nodes.length; fsCur = nodes;
+    return '<div class="sub-section-header" style="margin-top:10px">Power supply · SLD' + (fsAdmin() ? ' <a href="javascript:GHQ.fsDgForm(\'' + esc(a.id) + '\')" style="float:right;color:var(--gold-light);font-size:.74rem">' + (has ? '✎ Edit' : '+ Add SLD') + '</a>' : '') + '</div>' +
+      (has ? '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;background:rgba(0,0,0,.18);border-radius:10px;padding:8px 4px">' + fsSvg(nodes) + '</div><div class="ghq-note" style="font-size:.66rem">Swipe sideways for the whole diagram. Tap a box for details. Green ▦ boxes (LDB / PDB) open the circuit schedule.</div>' + (a.dg && a.dg.by ? '<div class="ghq-note" style="font-size:.66rem">Updated by ' + esc(a.dg.by) + (a.dg.at ? ' · ' + esc(a.dg.at) : '') + '</div>' : '')
+        : '<div class="ghq-note">SLD is not added yet.' + (fsAdmin() ? '' : ' Admin can add it.') + '</div>');
+  }
   function renderFs() {
     var el = $('fs-body'); if (!el) return;
-    var d = fsDiag(fsFloor, fsDisc), eq = fsEquip(fsFloor, fsDisc), nodes = fsAugment(d ? fsParse(d.text) : [], fsFloor, fsDisc); fsCur = nodes;
-    var h = '<div style="display:flex;gap:6px;margin-bottom:8px">' + FS_DISC.map(function (x) {
-      var on = x === fsDisc; return '<button class="ghq-btn' + (on ? '' : ' ghost') + '" style="flex:1;font-size:.76rem;padding:9px 4px" onclick="GHQ.fsSel(\'d\',\'' + x + '\')"><i class="fa-solid ' + FS_ICON[x] + '"></i> ' + x + '</button>';
-    }).join('') + '</div>';
-    h += '<div style="display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;margin-bottom:4px;-webkit-overflow-scrolling:touch">' + FS_FLOORS.map(function (f) {
-      var on = f === fsFloor, has = !!fsDiag(f, fsDisc) || fsEquip(f, fsDisc).length;
+    if (FS_DISC.indexOf(fsDisc) < 0) fsDisc = 'Electrical'; if (FS_FLOORS.indexOf(fsFloor) < 0) fsFloor = 'G';
+    var eq = fsEquip(fsFloor, fsDisc);
+    var h = '<div class="sub-section-header" style="margin:0 0 4px">1 · Floor</div><div style="display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;margin-bottom:4px;-webkit-overflow-scrolling:touch">' + FS_FLOORS.map(function (f) {
+      var on = f === fsFloor, has = assets.items.some(function (a) { return a.floor === f; });
       return '<button onclick="GHQ.fsSel(\'f\',\'' + f + '\')" style="flex:0 0 auto;min-width:42px;padding:8px 10px;border-radius:8px;border:1.5px solid ' + (on ? 'var(--gold-primary)' : 'rgba(226,232,240,.3)') + ';background:' + (on ? 'rgba(212,175,55,.22)' : 'rgba(255,255,255,.04)') + ';color:' + (on ? 'var(--gold-light)' : '#e2e8f0') + ';font-weight:700;font-size:.8rem;position:relative">' + f + (has ? '<span style="position:absolute;top:2px;right:4px;width:6px;height:6px;border-radius:50%;background:#34d399"></span>' : '') + '</button>';
     }).join('') + '</div>';
-    h += '<div class="section-title"><span>' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + '</span><span style="font-size:.72rem;color:var(--cyan)">' + nodes.length + ' boxes · ' + eq.length + ' equipment</span></div>';
-    if (!nodes.length) h += '<div class="ghq-note">SLD is not added for this floor yet.' + (fsAdmin() ? '' : ' Admin can add it.') + '</div>';
-    else {
-      h += '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;background:rgba(0,0,0,.18);border-radius:10px;padding:8px 4px">' + fsSvg(nodes, fsFloor, fsDisc) + '</div>' +
-        '<div class="ghq-note" style="font-size:.66rem">Swipe sideways to see the whole diagram. Tap a box for details. Tap an equipment below to open its own SLD. ' + (fsDisc === 'Electrical' ? 'Green ▦ boxes (LDB / PDB) open the circuit schedule; ▦✔ means the schedule is filled.' : '') + '</div>' +
-        (d && d.by ? '<div class="ghq-note" style="font-size:.66rem">Updated by ' + esc(d.by) + (d.at ? ' · ' + esc(d.at) : '') + '</div>' : '');
-    }
-    if (fsRest.length) {
-      h += '<div class="sub-section-header" style="margin-top:12px">Equipment on this floor · ' + fsRest.length + '</div><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' + fsRest.slice().sort(function (a, b) { return String(a.tag || a.name).localeCompare(String(b.tag || b.name), undefined, { numeric: true }); }).map(function (a) {
-        var fr = a.sld && (a.sld.path || []).length ? a.sld.path[a.sld.path.length - 1] : '';
-        return '<div onclick="GHQ.fsEqSld(\'' + esc(a.id) + '\')" style="cursor:pointer;display:flex;align-items:center;gap:10px;border:1.5px solid #60a5fa;background:rgba(96,165,250,.08);border-radius:8px;padding:9px 12px"><div style="flex:1;min-width:0"><div style="font-size:.84rem;font-weight:700;color:#e2e8f0;overflow-wrap:anywhere">' + esc(a.tag || a.name) + '</div><div style="font-size:.7rem;color:var(--text-muted);overflow-wrap:anywhere">' + esc((a.tag ? a.name : '') + (a.loc ? (a.tag ? ' · ' : '') + a.loc : '')) + (fr ? ' · from ' + esc(fr) : '') + '</div></div><span style="color:#60a5fa;font-size:.8rem">SLD ›</span></div>';
-      }).join('') + '</div><div class="ghq-note" style="font-size:.66rem">Tap an equipment to open its power supply SLD.</div>';
-    }
-    if (fsAdmin()) h += '<button class="ghq-btn" style="margin-top:10px;width:100%" onclick="GHQ.fsForm()"><i class="fa-solid fa-pen"></i> ' + (nodes.length || eq.length ? 'Edit' : 'Add') + ' ' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + ' SLD</button>';
+    h += '<div class="sub-section-header" style="margin:0 0 4px">2 · Type</div><div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:8px;-webkit-overflow-scrolling:touch">' + FS_DISC.map(function (x) {
+      var on = x === fsDisc, n = fsEquip(fsFloor, x).length;
+      return '<button class="ghq-btn' + (on ? '' : ' ghost') + '" style="flex:0 0 auto;font-size:.76rem;padding:9px 12px;white-space:nowrap" onclick="GHQ.fsSel(\'d\',\'' + x + '\')"><i class="fa-solid ' + FS_ICON[x] + '"></i> ' + x + (n ? ' · ' + n : '') + '</button>';
+    }).join('') + '</div>';
+    h += '<div class="section-title"><span>' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + '</span><span style="font-size:.72rem;color:var(--cyan)">' + eq.length + ' equipment</span></div>';
+    if (!eq.length) h += '<div class="ghq-note">No ' + esc(fsDisc) + ' panel / equipment is added on ' + esc(fsName(fsFloor)) + ' yet.' + (fsAdmin() ? '' : ' Admin can add it.') + '</div>';
+    else h += '<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' + eq.map(function (a) {
+      var has = !!(a.dg && a.dg.text);
+      return '<div onclick="GHQ.fsEqSld(\'' + esc(a.id) + '\')" style="cursor:pointer;display:flex;align-items:center;gap:10px;border:1.5px solid ' + (has ? '#34d399' : 'rgba(226,232,240,.35)') + ';background:' + (has ? 'rgba(52,211,153,.07)' : 'rgba(255,255,255,.03)') + ';border-radius:8px;padding:10px 12px"><div style="flex:1;min-width:0"><div style="font-size:.86rem;font-weight:700;color:#e2e8f0;overflow-wrap:anywhere">' + esc(a.tag || a.name) + '</div><div style="font-size:.7rem;color:var(--text-muted);overflow-wrap:anywhere">' + esc((a.tag ? a.name : '') + (a.loc ? (a.tag ? ' · ' : '') + a.loc : '')) + '</div></div><span style="color:' + (has ? '#34d399' : 'var(--text-muted)') + ';font-size:.8rem;white-space:nowrap">' + (has ? '✔ ' : '') + 'SLD ›</span></div>';
+    }).join('') + '</div><div class="ghq-note" style="font-size:.66rem">Tap a panel to open its SLD.</div>';
+    if (fsAdmin()) h += '<button class="ghq-btn" style="margin-top:10px;width:100%" onclick="GHQ.fsAssignForm()"><i class="fa-solid fa-plus"></i> Add / remove ' + esc(fsDisc) + ' equipment on ' + esc(fsName(fsFloor)) + '</button>';
     el.innerHTML = h;
   }
   function fsSel(k, v) { if (k === 'd') fsDisc = v; else fsFloor = v; try { LS.set('ghq_fsel', [fsDisc, fsFloor]); } catch (e) { } renderFs(); }
-  /* a box was tapped */
+  /* SLD of one panel in a popup */
+  function fsEqSld(id) {
+    var a = assets.items.filter(function (x) { return x.id === id; })[0]; if (!a) return;
+    closeModal();
+    modal('<h3 class="ghq-h3">' + esc(a.tag || a.name) + '</h3><div class="ghq-note">' + esc((a.tag ? a.name : '') + (a.loc ? (a.tag ? ' · ' : '') + a.loc : '') + (a.floor ? ' · ' + fsName(a.floor) : '')) + '</div>' + fsSldBlock(a) + '<button class="ghq-btn ghost" style="margin-top:10px;width:100%" onclick="GHQ.closeModal()">Close</button>');
+  }
+  /* a box of the diagram was tapped */
   function fsNode(i) {
-    var n = fsCur[i]; if (!n) return;
-    if (n.asset && !fsIsDb(n)) { fsEqSld(n.asset.id); return; }
-    var kids = fsCur.filter(function (x) { return x.parents.indexOf(i) >= 0; }), sc = fsIsDb(n) ? fsSch(fsFloor, fsDisc, n.name) : null, row = function (l, v) { return v ? '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;padding:3px 0;border-bottom:1px dashed rgba(212,175,55,.15)"><span style="color:var(--text-muted)">' + l + '</span><b style="color:#e2e8f0;text-align:right">' + esc(v) + '</b></div>' : ''; };
-    var h = '<h3 class="ghq-h3">' + esc(n.name) + '</h3><div class="ghq-note">' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + '</div>' + row('Type', n.type) + row('Location', n.loc) + row('Rating', n.rating) + row('Fed from', n.from.join(', ')) + row('Feeds', kids.map(function (k) { return k.name; }).join(', '));
-    if (n.bad.length) h += '<div class="ghq-note" style="color:#fbbf24">Not found on this floor: ' + esc(n.bad.join(', ')) + '</div>';
+    var n = fsCur[i], a = fsCurA; if (!n || !a) return;
+    var kids = fsCur.filter(function (x) { return x.parents.indexOf(i) >= 0; }), sc = fsIsDb(n) ? fsSch(a.id, n.name) : null, row = function (l, v) { return v ? '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;padding:3px 0;border-bottom:1px dashed rgba(212,175,55,.15)"><span style="color:var(--text-muted)">' + l + '</span><b style="color:#e2e8f0;text-align:right">' + esc(v) + '</b></div>' : ''; };
+    var h = '<h3 class="ghq-h3">' + esc(n.name) + '</h3><div class="ghq-note">' + esc(a.tag || a.name) + (a.floor ? ' · ' + esc(fsName(a.floor)) : '') + '</div>' + row('Type', n.type) + row('Location', n.loc) + row('Rating', n.rating) + row('Fed from', n.from.join(', ')) + row('Feeds', kids.map(function (k) { return k.name; }).join(', '));
+    if (n.bad.length) h += '<div class="ghq-note" style="color:#fbbf24">Not found in this diagram: ' + esc(n.bad.join(', ')) + '</div>';
     if (fsIsDb(n)) {
       h += '<div class="sub-section-header" style="margin-top:10px">DB schedule' + (fsAdmin() ? ' <a href="javascript:GHQ.fsSchForm(' + i + ')" style="float:right;color:var(--gold-light);font-size:.74rem">' + (sc ? '✎ Edit' : '+ Add') + '</a>' : '') + '</div>';
       h += sc ? fsSchHtml(sc.data, n) + '<div class="ghq-note" style="font-size:.66rem">Updated by ' + esc(sc.by || '') + (sc.at ? ' · ' + esc(sc.at) : '') + '</div>' : '<div class="ghq-note">Schedule is not added yet.</div>';
     }
-    if (n.asset) h += '<button class="ghq-btn" style="margin-top:10px;width:100%" onclick="GHQ.fsEqSld(\'' + esc(n.asset.id) + '\')">Equipment SLD · ' + esc(n.asset.tag || n.asset.name) + '</button>';
-    h += '<button class="ghq-btn ghost" style="margin-top:10px;width:100%" onclick="GHQ.closeModal()">Close</button>';
+    h += '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.fsEqSld(\'' + esc(a.id) + '\')">‹ Back to SLD</button><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Close</button></div>';
     closeModal(); modal(h);
   }
   function fsSchTotals(s) { var t = { R: 0, Y: 0, B: 0 }; (s.groups || []).forEach(function (g) { (g.rows || []).forEach(function (r) { t[g.ph] = (t[g.ph] || 0) + (Number(r.load) || 0); }); }); return t; }
@@ -4495,7 +4462,7 @@
   function fsSchForm(i) {
     if (!fsAdmin()) { toast('Only Admin can edit the DB schedule'); return; }
     var n = fsCur[i]; if (!n) return;
-    var cur = (fsSch(fsFloor, fsDisc, n.name) || {}).data || { hdr: { db: n.name, loc: n.loc }, groups: [] }, hd = cur.hdr || {}, g = function (ph) { return (cur.groups || []).filter(function (x) { return x.ph === ph; })[0] || { ph: ph, label: '', rows: [] }; };
+    var cur = (fsSch(fsCurA.id, n.name) || {}).data || { hdr: { db: n.name, loc: n.loc }, groups: [] }, hd = cur.hdr || {}, g = function (ph) { return (cur.groups || []).filter(function (x) { return x.ph === ph; })[0] || { ph: ph, label: '', rows: [] }; };
     var inp = function (id, l, v) { return '<label class="ghq-lbl">' + l + '</label><input id="' + id + '" class="ghq-input" value="' + esc(v || '') + '">'; };
     var grp = function (ph) {
       var x = g(ph), col = FS_PH[ph][0];
@@ -4509,7 +4476,7 @@
       '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.fsNode(' + i + ')">Cancel</button><button class="ghq-btn" onclick="GHQ.fsSchSave(' + i + ')">Save schedule</button></div>');
   }
   function fsSchSave(i) {
-    var n = fsCur[i]; if (!n) return;
+    var n = fsCur[i], a = fsCurA; if (!n || !a) return;
     var v = function (k) { return (($(k) || {}).value || '').trim(); };
     var data = { hdr: { area: v('ds-area'), loc: v('ds-loc'), db: v('ds-db'), type: v('ds-type'), inc: v('ds-inc') }, groups: [] };
     ['R', 'Y', 'B'].forEach(function (ph) {
@@ -4519,93 +4486,90 @@
       });
       data.groups.push({ ph: ph, label: v('ds-l' + ph), rows: rows });
     });
+    var name = n.name, aid = a.id;
+    var back = function () { var x = assets.items.filter(function (y) { return y.id === aid; })[0]; if (!x) return; fsCurA = x; fsCur = fsNodesOf(x); var j = fsCur.map(function (q) { return q.name; }).indexOf(name); if (j >= 0) fsNode(j); };
     if (LOCAL) {
-      fsl.sch = fsl.sch.filter(function (x) { return !(x.floor === fsFloor && x.disc === fsDisc && String(x.node).toLowerCase() === n.name.toLowerCase()); });
-      fsl.sch.push({ floor: fsFloor, disc: fsDisc, node: n.name, data: data, by: session.name, at: '' }); LS.set('ghq_fsld', fsl); renderFs(); toast('✔ Saved (this device only)'); fsNode(i); return;
+      fsl.sch = fsl.sch.filter(function (x) { return !(x.aid === aid && String(x.node).toLowerCase() === name.toLowerCase()); });
+      fsl.sch.push({ aid: aid, node: name, data: data, by: session.name, at: '' }); LS.set('ghq_fsld', fsl); toast('✔ Saved (this device only)'); back(); return;
     }
     if (!navigator.onLine) { toast('Internet required'); return; }
-    var name = n.name;
-    api('dbs_save', { floor: fsFloor, disc: fsDisc, node: n.name, data: data }).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); toast('✔ Schedule saved'); return fsPull(); }).then(function () { renderFs(); var j = fsCur.map(function (x) { return x.name; }).indexOf(name); if (j >= 0) fsNode(j); }).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
+    api('dbs_save', { aid: aid, node: name, data: data }).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); toast('✔ Schedule saved'); return fsPull(); }).then(back).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
   }
-  function fsExample() {
-    var c = fsCode(fsFloor);
+  function fsExample(c) {
     return ['HT PANEL | Source', 'TR-16 | Transformer | | HT PANEL', 'TR-18 | Transformer | | HT PANEL', 'RM-03 (W) | Riser | | TR-16', 'RM-04 (S) | Riser | | TR-18',
       c + ' TAP-OFF BOX (W) | Tap-off | | RM-03 (W) | 630A', c + ' TAP-OFF BOX (S) | Tap-off | | RM-04 (S) | 630A',
       c + ' ATS PANEL-1 | ATS | ' + c + 'M09 | ' + c + ' TAP-OFF BOX (W) ; ' + c + ' TAP-OFF BOX (S)',
       c + ' COMMON PANEL-1 | Panel | ' + c + 'Q02 | ' + c + ' ATS PANEL-1', c + ' HVAC PANEL-1 | Panel | ' + c + 'Q02 | ' + c + ' ATS PANEL-1',
       'LDB-1/' + c + '-1 | LDB | ' + c + 'Q02 | ' + c + ' COMMON PANEL-1', 'PDB-1/' + c + '-1 | PDB | ' + c + 'Q02 | ' + c + ' COMMON PANEL-1'].join('\n');
   }
-  function fsForm() {
-    if (!fsAdmin()) { toast('Only Admin can edit the floor SLD'); return; }
-    var d = fsDiag(fsFloor, fsDisc) || { text: '' }, others = fsl.list.filter(function (x) { return x.disc === fsDisc && x.floor !== fsFloor; });
-    var all = assets.items.filter(function (a) { return a.cat === fsDisc; }).sort(function (a, b) { return (a.floor === fsFloor ? 0 : 1) - (b.floor === fsFloor ? 0 : 1) || ((a.tag || a.name) < (b.tag || b.name) ? -1 : 1); });
+  function fsDgForm(id) {
+    if (!fsAdmin()) { toast('Only Admin can edit the SLD'); return; }
+    var a = assets.items.filter(function (x) { return x.id === id; })[0]; if (!a) return; fsEditId = id;
+    var others = assets.items.filter(function (x) { return x.id !== id && x.dg && x.dg.text; }).sort(function (x, y) { return (x.cat === a.cat ? 0 : 1) - (y.cat === a.cat ? 0 : 1) || String(x.tag || x.name).localeCompare(String(y.tag || y.name), undefined, { numeric: true }); });
     closeModal();
-    modal('<h3 class="ghq-h3">' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + '</h3>' +
-      '<div class="ghq-note">One box per line: <b>Name | Type | Location | Fed from | Rating</b>. "Fed from" is the name of the box above it; for two sources separate with <b>;</b> (e.g. RM-03 (W) ; RM-04 (S)). Type: Riser, Tap-off, ATS, Panel, LDB, PDB … (LDB / PDB boxes open a circuit schedule).</div>' +
+    modal('<h3 class="ghq-h3">SLD · ' + esc(a.tag || a.name) + '</h3><div class="ghq-note">' + esc(a.name) + (a.floor ? ' · ' + esc(fsName(a.floor)) : '') + '</div>' +
+      '<div class="ghq-note">One box per line: <b>Name | Type | Location | Fed from | Rating</b>. "Fed from" is the name of the box above it; for two sources separate with <b>;</b> (e.g. RM-03 (W) ; RM-04 (S)). Type: Source, Transformer, Riser, Tap-off, ATS, Panel, LDB, PDB … LDB / PDB boxes open a circuit schedule. A box named like this panel is shown in gold.</div>' +
       '<div class="ghq-grid2" style="margin-top:4px"><button class="ghq-btn ghost" style="font-size:.72rem" onclick="GHQ.fsEx()">Insert example</button>' +
-      (others.length ? '<select class="cal-select" style="width:100%" onchange="GHQ.fsCopy(this.value)"><option value="">Copy from floor…</option>' + others.map(function (x) { return '<option value="' + esc(x.floor) + '">' + esc(fsName(x.floor)) + '</option>'; }).join('') + '</select>' : '<span></span>') + '</div>' +
-      '<textarea id="fs-text" class="ghq-input" rows="11" style="font-size:.72rem;white-space:pre" placeholder="RM-03 (W) | Riser&#10;TAP-OFF BOX | Tap-off | | RM-03 (W) | 630A&#10;L06 ATS PANEL-1 | ATS | L06M09 | TAP-OFF BOX">' + esc(d.text || '') + '</textarea>' +
-      '<label class="ghq-lbl">Equipment on this floor (from Asset Master · ' + esc(fsDisc) + ')</label><input id="fs-q" class="ghq-input" placeholder="Search…" oninput="GHQ.fsFilter(this.value)">' +
-      '<div id="fs-list" style="max-height:200px;overflow:auto;border:1px solid rgba(212,175,55,.2);border-radius:8px;padding:4px 8px;margin-top:4px">' + (all.length ? all.map(function (a) {
-        return '<label class="fs-row" data-q="' + esc([a.tag, a.name, a.loc, a.floor].join(' ').toLowerCase()) + '" style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px dashed rgba(212,175,55,.12);font-size:.76rem;color:#e2e8f0"><input type="checkbox" data-id="' + esc(a.id) + '" data-was="' + (a.floor === fsFloor ? 1 : 0) + '"' + (a.floor === fsFloor ? ' checked' : '') + ' style="margin-top:3px"><span>' + esc((a.tag ? a.tag + ' · ' : '') + a.name) + (a.loc ? '<span style="color:var(--text-muted)"> · ' + esc(a.loc) + '</span>' : '') + (a.floor && a.floor !== fsFloor ? '<span style="color:#fbbf24"> · now on ' + esc(a.floor) + ' (tick to move here)</span>' : '') + '</span></label>';
-      }).join('') : '<div class="ghq-note">No ' + esc(fsDisc) + ' equipment in Asset Master yet.</div>') + '</div>' +
-      '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" onclick="GHQ.fsSave()">Save</button></div>');
+      (others.length ? '<select class="cal-select" style="width:100%" onchange="GHQ.fsCopy(this.value)"><option value="">Copy from…</option>' + others.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc((x.tag ? x.tag + ' · ' : '') + x.name + (x.floor ? ' (' + x.floor + ')' : '')) + '</option>'; }).join('') + '</select>' : '<span></span>') + '</div>' +
+      '<textarea id="fs-text" class="ghq-input" rows="12" style="font-size:.72rem;white-space:pre" placeholder="HT PANEL | Source&#10;TR-16 | Transformer | | HT PANEL&#10;L06 ATS PANEL-1 | ATS | L06M09 | TR-16">' + esc(a.dg && a.dg.text || '') + '</textarea>' +
+      '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.fsEqSld(\'' + esc(id) + '\')">Cancel</button><button class="ghq-btn" onclick="GHQ.fsDgSave()">Save SLD</button></div>');
   }
-  function fsEx() { var t = $('fs-text'); if (t && (!t.value.trim() || confirm('Replace the text with the example?'))) t.value = fsExample(); }
-  function fsCopy(f) {
-    var x = fsDiag(f, fsDisc); if (!x || !$('fs-text')) return;
-    var a = fsCode(f), b = fsCode(fsFloor), t = x.text;
-    if (a !== b) t = t.split(a).join(b);                  // L06 … → L07 … (names, locations)
-    if ($('fs-text').value.trim() && !confirm('Replace the text with the diagram of ' + fsName(f) + '?')) return;
+  function fsEx() { var t = $('fs-text'), a = assets.items.filter(function (x) { return x.id === fsEditId; })[0]; if (t && (!t.value.trim() || confirm('Replace the text with the example?'))) t.value = fsExample(fsCode((a && a.floor) || fsFloor)); }
+  function fsCopy(src) {
+    var o = assets.items.filter(function (x) { return x.id === src; })[0], me = assets.items.filter(function (x) { return x.id === fsEditId; })[0]; if (!o || !o.dg || !$('fs-text')) return;
+    var A = o.floor ? fsCode(o.floor) : '', B = me && me.floor ? fsCode(me.floor) : '', t = o.dg.text;
+    if (A && B && A !== B) t = t.split(A).join(B);        // L06 … → L07 … (names, locations)
+    if ($('fs-text').value.trim() && !confirm('Replace the text with the SLD of ' + (o.tag || o.name) + '?')) return;
     $('fs-text').value = t;
   }
-  function fsFilter(v) { v = String(v || '').toLowerCase(); Array.prototype.forEach.call(document.querySelectorAll('#fs-list .fs-row'), function (r) { r.style.display = !v || r.getAttribute('data-q').indexOf(v) >= 0 ? 'flex' : 'none'; }); }
-  function fsSave() {
-    var text = (($('fs-text') || {}).value || '').split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x; }).join('\n'), nodes = fsParse(text);
+  function fsDgSave() {
+    var id = fsEditId, text = (($('fs-text') || {}).value || '').split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x; }).join('\n'), nodes = fsParse(text);
     var bad = []; nodes.forEach(function (n) { n.bad.forEach(function (b) { bad.push(n.name + ' ← ' + b); }); });
-    if (bad.length && !confirm('These "Fed from" names are not on this floor:\n' + bad.slice(0, 6).join('\n') + '\n\nSave anyway?')) return;
-    var assign = [], unassign = [];
-    Array.prototype.forEach.call(document.querySelectorAll('#fs-list input[type=checkbox]'), function (c) { var was = c.getAttribute('data-was') === '1', id = c.getAttribute('data-id'); if (c.checked && !was) assign.push(id); else if (!c.checked && was) unassign.push(id); });
-    var body = { floor: fsFloor, disc: fsDisc, text: text, assign: assign, unassign: unassign };
-    if (LOCAL) {                                         // preview / test mode: keep it on this device only
-      fsl.list = fsl.list.filter(function (x) { return !(x.floor === body.floor && x.disc === body.disc); });
-      if (text) fsl.list.push({ floor: body.floor, disc: body.disc, text: text, by: session.name, at: '' });
-      assets.items.forEach(function (a) { if (assign.indexOf(a.id) >= 0) a.floor = fsFloor; if (unassign.indexOf(a.id) >= 0 && a.floor === fsFloor) delete a.floor; });
-      LS.set('ghq_fsld', fsl); LS.set('ghq_assets', assets); closeModal(); renderFs(); toast('✔ Saved (this device only)'); return;
+    if (bad.length && !confirm('These "Fed from" names are not in the diagram:\n' + bad.slice(0, 6).join('\n') + '\n\nSave anyway?')) return;
+    if (LOCAL) {
+      assets.items.forEach(function (a) { if (a.id === id) { if (text) a.dg = { text: text, by: session.name, at: '' }; else delete a.dg; } });
+      LS.set('ghq_assets', assets); toast('✔ Saved (this device only)'); renderFs(); fsEqSld(id); return;
     }
     if (!navigator.onLine) { toast('Internet required'); return; }
-    api('fsld_save', body).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); toast('✔ Floor SLD saved'); closeModal(); return Promise.all([pullAssets(), fsPull()]); }).then(renderFs).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
+    api('asset_sld_save', { id: id, text: text }).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); toast('✔ SLD saved'); return pullAssets(); }).then(function () { renderFs(); fsEqSld(id); }).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
+  }
+  /* Admin: which equipment of this type stands on this floor */
+  function fsAssignForm() {
+    if (!fsAdmin()) { toast('Only Admin can do this'); return; }
+    var all = assets.items.filter(function (a) { return a.cat === fsDisc; }).sort(function (a, b) { return (a.floor === fsFloor ? 0 : 1) - (b.floor === fsFloor ? 0 : 1) || String(a.tag || a.name).localeCompare(String(b.tag || b.name), undefined, { numeric: true }); });
+    closeModal();
+    modal('<h3 class="ghq-h3">' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + '</h3><div class="ghq-note">Tick the equipment / panels that are on this floor (from Asset Master). One equipment can be on one floor only.</div>' +
+      '<input id="fs-q" class="ghq-input" placeholder="Search…" oninput="GHQ.fsFilter(this.value)">' +
+      '<div id="fs-list" style="max-height:320px;overflow:auto;border:1px solid rgba(212,175,55,.2);border-radius:8px;padding:4px 8px;margin-top:4px">' + (all.length ? all.map(function (a) {
+        return '<label class="fs-row" data-q="' + esc([a.tag, a.name, a.loc, a.floor].join(' ').toLowerCase()) + '" style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed rgba(212,175,55,.12);font-size:.76rem;color:#e2e8f0"><input type="checkbox" data-id="' + esc(a.id) + '" data-was="' + (a.floor === fsFloor ? 1 : 0) + '"' + (a.floor === fsFloor ? ' checked' : '') + ' style="margin-top:3px"><span>' + esc((a.tag ? a.tag + ' · ' : '') + a.name) + (a.loc ? '<span style="color:var(--text-muted)"> · ' + esc(a.loc) + '</span>' : '') + (a.floor && a.floor !== fsFloor ? '<span style="color:#fbbf24"> · now on ' + esc(a.floor) + ' (tick to move here)</span>' : '') + '</span></label>';
+      }).join('') : '<div class="ghq-note">No ' + esc(fsDisc) + ' equipment in Asset Master yet.</div>') + '</div>' +
+      '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" onclick="GHQ.fsAssignSave()">Save</button></div>');
+  }
+  function fsFilter(v) { v = String(v || '').toLowerCase(); Array.prototype.forEach.call(document.querySelectorAll('#fs-list .fs-row'), function (r) { r.style.display = !v || r.getAttribute('data-q').indexOf(v) >= 0 ? 'flex' : 'none'; }); }
+  function fsAssignSave() {
+    var assign = [], unassign = [];
+    Array.prototype.forEach.call(document.querySelectorAll('#fs-list input[type=checkbox]'), function (c) { var was = c.getAttribute('data-was') === '1', id = c.getAttribute('data-id'); if (c.checked && !was) assign.push(id); else if (!c.checked && was) unassign.push(id); });
+    if (!assign.length && !unassign.length) { closeModal(); return; }
+    if (LOCAL) {
+      assets.items.forEach(function (a) { if (assign.indexOf(a.id) >= 0) a.floor = fsFloor; if (unassign.indexOf(a.id) >= 0 && a.floor === fsFloor) delete a.floor; });
+      LS.set('ghq_assets', assets); closeModal(); renderFs(); toast('✔ Saved (this device only)'); return;
+    }
+    if (!navigator.onLine) { toast('Internet required'); return; }
+    api('fsld_save', { floor: fsFloor, assign: assign, unassign: unassign }).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); toast('✔ Saved'); closeModal(); return pullAssets(); }).then(renderFs).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
   }
 
-  /* only the power-supply SLD of one equipment, drawn like the floor diagram (no asset details / QR). Only Admin can edit. */
-  function fsGuess(n) { var t = String(n).toLowerCase(); return /(^|[^a-z])ht([^a-z]|$)|source|grid|utility/.test(t) ? 'Source' : /^tr[- ]?\d|transformer/.test(t) ? 'Transformer' : /riser|^rm-/.test(t) ? 'Riser' : /tap/.test(t) ? 'Tap-off' : /ats|changeover/.test(t) ? 'ATS' : 'Panel'; }
-  function fsEqSld(id) {
-    var a = assets.items.filter(function (x) { return x.id === id; })[0]; if (!a) return;
-    var sl = a.sld || { path: [], br: [] }, path = sl.path || [], br = sl.br || [], me = [a.tag, a.name].filter(function (x) { return x; }).map(fsKey), nodes = [];
-    path.forEach(function (n, i) { nodes.push({ name: n, type: fsGuess(n), loc: '', rating: '', from: i ? [path[i - 1]] : [], parents: i ? [i - 1] : [], bad: [] }); });
-    var last = path.length - 1;
-    if (br.length) br.forEach(function (b) { nodes.push({ name: b, type: 'Equipment', loc: '', rating: '', from: [], parents: last >= 0 ? [last] : [], bad: [], hi: me.indexOf(fsKey(b)) >= 0 }); });
-    else nodes.push({ name: a.tag || a.name, sub: a.tag ? a.name : '', type: 'Equipment', loc: '', rating: '', from: [], parents: last >= 0 ? [last] : [], bad: [], hi: true });
-    var has = path.length || br.length;
-    closeModal();
-    modal('<h3 class="ghq-h3">' + esc(a.tag || a.name) + '</h3><div class="ghq-note">' + esc((a.tag ? a.name : '') + (a.loc ? (a.tag ? ' · ' : '') + a.loc : '')) + '</div>' +
-      '<div class="sub-section-header" style="margin-top:6px">Power supply · SLD' + (fsAdmin() ? ' <a href="javascript:GHQ.astSldForm(\'' + esc(a.id) + '\')" style="float:right;color:var(--gold-light);font-size:.74rem">' + (has ? '✎ Edit' : '+ Add SLD') + '</a>' : '') + '</div>' +
-      (has ? '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;background:rgba(0,0,0,.18);border-radius:10px;padding:8px 4px">' + fsSvg(nodes, fsFloor, fsDisc, true) + '</div>' + (sl.by ? '<div class="ghq-note" style="margin-top:4px;font-size:.66rem">Updated by ' + esc(sl.by) + (sl.at ? ' · ' + esc(sl.at) : '') + '</div>' : '') : '<div class="ghq-note">SLD is not added yet.' + (fsAdmin() ? '' : ' Admin can add it.') + '</div>') +
-      '<button class="ghq-btn ghost" style="margin-top:10px;width:100%" onclick="GHQ.closeModal()">Close</button>');
-  }
   window.GHQ = {
-    fsSel: fsSel, fsEqSld: fsEqSld, fsForm: fsForm, fsSave: fsSave, fsCopy: fsCopy, fsFilter: fsFilter, fsNode: fsNode, fsSchForm: fsSchForm, fsSchSave: fsSchSave, fsEx: fsEx, _fs: function () { return [!!$('screen-fsld'), !!$('menu-fsld')]; },
+    fsSel: fsSel, fsEqSld: fsEqSld, fsDgForm: fsDgForm, fsDgSave: fsDgSave, fsAssignForm: fsAssignForm, fsAssignSave: fsAssignSave, fsCopy: fsCopy, fsFilter: fsFilter, fsNode: fsNode, fsSchForm: fsSchForm, fsSchSave: fsSchSave, fsEx: fsEx, _fs: function () { return [!!$('screen-fsld'), !!$('menu-fsld')]; },
     pptReport: pptReport, ppmExcel: ppmExcel, rcRun: rcRun, rcMon: function (v) { if (/^\d{4}-\d{2}$/.test(v)) { RC_MON = v; renderRc(); } }, rcDay: function (v) { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { RC_DAY = v; var l = $('rc-wk-lbl'); if (l) l.textContent = 'Week: ' + weekRange(v).label; } }, rcRefresh: function () { toast('Refreshing…'); rcPull().then(renderRc); }, repDl: repDl, ppmPdf: ppmPdf, _rc: function () { return [rcIsAdmin(), !!$('screen-rc'), !!$('menu-rc')]; },
     weeklyPackage: weeklyPackage, wkLabel: function (v) { var el = $('wk-lbl'); if (el && /^\d{4}-\d{2}-\d{2}$/.test(v)) el.textContent = 'Week: ' + weekRange(v).label; },
     nmaeycHlp: nmaeycHlp, _nmData: function (e, w, b, evs) { [[elecData, e], [waterData, w], [btuData, b]].forEach(function (x) { Object.keys(x[0]).forEach(function (k) { delete x[0][k]; }); Object.keys(x[1]).forEach(function (k) { x[0][k] = x[1][k]; }); }); evs.forEach(function (v) { events.push(v); }); },
-    astSldForm: astSldForm, sldSave: sldSave, sldCopy: sldCopy,
     opsSet: opsSet, mwDept: mwDept,
     aprRefresh: aprRefresh,
     hoToggle: hoToggle, hoForm: hoForm, hoSave: hoSave, hoView: hoView, hoAck: hoAck,
     _late: function () { paintLateDash(); lateScan(); paintHoDash(); }, _pend: function () { try { return [canAdmin(), pendAll(), lateList().length, !!$('bd-dash')]; } catch (e) { return String(e); } }, ppmReport: ppmReport, dlRelease: dlRelease, apNote: apNote, apNoteSave: apNoteSave,
     saveReading: saveReading, login: login, logout: logout, syncNow: function () { lastErr = ''; sync().then(function () { toast(lastErr ? 'Sync error: ' + lastErr : feedersInfo.err ? 'Feeders list not loaded: ' + feedersInfo.err : '✔ Synced' + (feedersInfo.n ? ' · ' + feedersInfo.n + ' feeders' : '')); var b = $('bk-status'); if (b) renderBackup(); }); },
     monthlyReport: monthlyReport, addFeeders: addFeeders, checkServer: checkServer, renderEntries: renderEntries, saveUser: saveUser, editUser: editUser, removeUser: removeUser,
-    spSetMonth: spSetMonth, spIssueForm: spIssueForm, spIssueLookup: spIssueLookup, spCodeHint: spCodeHint, prNew: prNew, prForm: prForm, prSave: prSave, prFilter: prFilter, prKindF: prKindF, prSearch: prSearch, prExcel: prExcel, shChgSave: shChgSave, shChgDel: shChgDel, roMonth: roMonth, roPick: roPick, roTogglePdf: roTogglePdf, roTemplate: roTemplate, roUpload: roUpload, roUploadPdf: roUploadPdf, _parseRoster: parseRoster, _parseCsv: parseCsv, _clShow: clShow, _lastEvent: function () { return events[events.length - 1] || queue[queue.length - 1] || null; }, clSet: clSet, clAllOk: clAllOk, clSubmit: clSubmit, clView: clView, _ppmTest: function (rows, evs, items) { ppmRows = rows; ppmLog = {}; ppmLogId = {}; evs.forEach(apply); clItems = items; var out = {}; rows.forEach(function (e) { var ev = ppmEval(e); out[e.name] = { dates: ev.dates, wait: ev.wait, last: lastDone(e), next: ymdOf(nextDue(e)) }; }); return out; }, _astTest: function (items) { assets = { cats: ['Electrical', 'HVAC', 'Plumbing', 'Other'], items: items, canEdit: true }; renderAssets(); }, astScan: astScan, astImport: astImport, astFind: astFind, astForm: astForm, astSave: astSave, astShow: astShow, astOpen: astOpen, astSearch: astSearch, astLabel: astLabel, astLabels: astLabels, _repTest: function (t, st, en, cells, edit) { repExtra = {}; repCtx = { no: 'TEST', type: t, start: st, end: en, status: 'Pending Engineer', can: true, edit: !!edit, cells: cells }; rform(); }, repGen: repGen, repOpen: repOpen, repClose: repClose, repSave: repSave, repAct: repAct, repAddRow: repAddRow, repDl: repDl, repRegen: repRegen, dgStart: dgStart, dgStartSubmit: dgStartSubmit, dgOpen: dgOpen, dgSet: dgSet, dgSubmit: dgSubmit, dgAct: dgAct, _dgCalc: dgCalc, clAct: clAct, clEdit: clEdit, notifSetup: notifSetup, amcCat: amcCat, ctNew: ctNew, ctForm: ctForm, ctSave: ctSave, ctFilter: ctFilter, ctRender: ctRenderMaster, ctExcel: ctExcel, _ctSet: function (d) { ctData = d; renderAMCDashboard(); renderAMCMaster(); }, spSet: spSet, spItemForm: spItemForm, spItemSave: spItemSave, spTxnForm: spTxnForm, spTxnSave: spTxnSave, spExcel: spExcel, misSet: misSet, misExcel: misExcel, _spSet: function (a, b) { spItems = a; spLog = b || []; renderSp(); }, _misMonth: function (m) { misMonth = m; renderMis(); }, bdGo: bdGo, bdForm: bdForm, bdSave: bdSave, bdExcel: bdExcel, bdFilter: bdFilter, bdSearch: bdSearch, _bdSet: function (a) { bdCache = a; renderBd(); paintBdDash(); }, ptwGo: ptwGo, ptwSwitch: ptwSwitch, ptwSearch: ptwSearch, ptwForm: ptwForm, ptwSave: ptwSave, ptwClose: ptwClose, ptwReopen: ptwReopen, ptwSet: ptwSet, lotoForm: lotoForm, lotoSave: lotoSave, ptwExcel: ptwExcel, _ptwSet: function (a, b) { ptwCache = a; lotoCache = b; renderPtw(); }, amcPick: amcPick, amcUpload: amcUpload, amcAddForm: amcAddForm, amcAddSave: amcAddSave, amcExcel: amcExcel, _amcSet: function (l) { amcPpmCache = l; amcApply(); }, dlOpen: dlOpen, sigClear: sigClear, rdFix: rdFix, rdFixSave: rdFixSave, dlSetDate: dlSetDate, dlDraft: dlDraft, dlSubmit: dlSubmit, _dlSet: function (t) { dailyTpl = t; renderDlog(); }, mwForm: mwForm, mwSave: mwSave, mwDone: mwDone, mwDoneSave: mwDoneSave, mwExcel: mwExcel, mwExcelAll: mwExcelAll, _ops: renderOps, _ghqCards: renderGhqCards, ppmPdf: ppmPdf, ppmAdd: ppmAdd, ppmAddSubmit: ppmAddSubmit, ppmOpen: ppmOpen, ppmDone: ppmDone, closeModal: closeModal, backupNow: backupNow, downloadJSON: downloadJSON, downloadReadings: downloadReadings, restore: restore,
+    spSetMonth: spSetMonth, spIssueForm: spIssueForm, spIssueLookup: spIssueLookup, spCodeHint: spCodeHint, prNew: prNew, prForm: prForm, prSave: prSave, prFilter: prFilter, prKindF: prKindF, prSearch: prSearch, prExcel: prExcel, shChgSave: shChgSave, shChgDel: shChgDel, roMonth: roMonth, roPick: roPick, roTogglePdf: roTogglePdf, roTemplate: roTemplate, roUpload: roUpload, roUploadPdf: roUploadPdf, _parseRoster: parseRoster, _parseCsv: parseCsv, _clShow: clShow, _lastEvent: function () { return events[events.length - 1] || queue[queue.length - 1] || null; }, clSet: clSet, clAllOk: clAllOk, clSubmit: clSubmit, clView: clView, _ppmTest: function (rows, evs, items) { ppmRows = rows; ppmLog = {}; ppmLogId = {}; evs.forEach(apply); clItems = items; var out = {}; rows.forEach(function (e) { var ev = ppmEval(e); out[e.name] = { dates: ev.dates, wait: ev.wait, last: lastDone(e), next: ymdOf(nextDue(e)) }; }); return out; }, _astTest: function (items) { assets = { cats: ['Electrical', 'HVAC', 'Plumbing', 'VT', 'Other'], items: items, canEdit: true }; renderAssets(); }, astScan: astScan, astImport: astImport, astFind: astFind, astForm: astForm, astSave: astSave, astShow: astShow, astOpen: astOpen, astSearch: astSearch, astLabel: astLabel, astLabels: astLabels, _repTest: function (t, st, en, cells, edit) { repExtra = {}; repCtx = { no: 'TEST', type: t, start: st, end: en, status: 'Pending Engineer', can: true, edit: !!edit, cells: cells }; rform(); }, repGen: repGen, repOpen: repOpen, repClose: repClose, repSave: repSave, repAct: repAct, repAddRow: repAddRow, repDl: repDl, repRegen: repRegen, dgStart: dgStart, dgStartSubmit: dgStartSubmit, dgOpen: dgOpen, dgSet: dgSet, dgSubmit: dgSubmit, dgAct: dgAct, _dgCalc: dgCalc, clAct: clAct, clEdit: clEdit, notifSetup: notifSetup, amcCat: amcCat, ctNew: ctNew, ctForm: ctForm, ctSave: ctSave, ctFilter: ctFilter, ctRender: ctRenderMaster, ctExcel: ctExcel, _ctSet: function (d) { ctData = d; renderAMCDashboard(); renderAMCMaster(); }, spSet: spSet, spItemForm: spItemForm, spItemSave: spItemSave, spTxnForm: spTxnForm, spTxnSave: spTxnSave, spExcel: spExcel, misSet: misSet, misExcel: misExcel, _spSet: function (a, b) { spItems = a; spLog = b || []; renderSp(); }, _misMonth: function (m) { misMonth = m; renderMis(); }, bdGo: bdGo, bdForm: bdForm, bdSave: bdSave, bdExcel: bdExcel, bdFilter: bdFilter, bdSearch: bdSearch, _bdSet: function (a) { bdCache = a; renderBd(); paintBdDash(); }, ptwGo: ptwGo, ptwSwitch: ptwSwitch, ptwSearch: ptwSearch, ptwForm: ptwForm, ptwSave: ptwSave, ptwClose: ptwClose, ptwReopen: ptwReopen, ptwSet: ptwSet, lotoForm: lotoForm, lotoSave: lotoSave, ptwExcel: ptwExcel, _ptwSet: function (a, b) { ptwCache = a; lotoCache = b; renderPtw(); }, amcPick: amcPick, amcUpload: amcUpload, amcAddForm: amcAddForm, amcAddSave: amcAddSave, amcExcel: amcExcel, _amcSet: function (l) { amcPpmCache = l; amcApply(); }, dlOpen: dlOpen, sigClear: sigClear, rdFix: rdFix, rdFixSave: rdFixSave, dlSetDate: dlSetDate, dlDraft: dlDraft, dlSubmit: dlSubmit, _dlSet: function (t) { dailyTpl = t; renderDlog(); }, mwForm: mwForm, mwSave: mwSave, mwDone: mwDone, mwDoneSave: mwDoneSave, mwExcel: mwExcel, mwExcelAll: mwExcelAll, _ops: renderOps, _ghqCards: renderGhqCards, ppmPdf: ppmPdf, ppmAdd: ppmAdd, ppmAddSubmit: ppmAddSubmit, ppmOpen: ppmOpen, ppmDone: ppmDone, closeModal: closeModal, backupNow: backupNow, downloadJSON: downloadJSON, downloadReadings: downloadReadings, restore: restore,
     _buildSheets: buildPanelSheets, _monthTasks: monthTasks, _state: function () { return { session: session, queue: queue.length, events: events.length }; }
   };
 
