@@ -3296,8 +3296,8 @@
     function draw(a) {
       var row = function (l, v) { return v ? '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;padding:3px 0;border-bottom:1px dashed rgba(212,175,55,.15)"><span style="color:var(--text-muted)">' + l + '</span><b style="color:#e2e8f0;text-align:right">' + esc(v) + '</b></div>' : ''; };
       var today = ymdOf(new Date()), p = a.ppm, h = '<h3 class="ghq-h3">' + esc(a.name) + '</h3><div class="ghq-note">' + esc(a.cat) + ' · ' + esc(a.id) + '</div><div style="text-align:center"><canvas id="ast-qr" style="max-width:190px;width:60%;border:6px solid #fff;border-radius:6px"></canvas></div>' +
-        row('Tag', a.tag) + row('Make', a.make) + row('Model', a.model) + row('Serial no', a.serial) + row('Capacity / rating', a.cap) + row('Location', a.loc) + row('Floor', a.floor ? fsName(a.floor) : '') + row('Installed on', a.inst ? fmtDate(a.inst, a.inst) : '') + row('Vendor / AMC', a.vendor) + row('Status', a.status) + row('Remarks', a.rem);
-      h += fsSldBlock(a);
+        row('Tag', a.tag) + row('Make', a.make) + row('Model', a.model) + row('Serial no', a.serial) + row('Capacity / rating', a.cap) + row('Location', a.loc) + row('Floor', fsAssetFloor(a)) + row('Installed on', a.inst ? fmtDate(a.inst, a.inst) : '') + row('Vendor / AMC', a.vendor) + row('Status', a.status) + row('Remarks', a.rem);
+      h += fsAssetSld(a);
       h += '<div class="sub-section-header" style="margin-top:10px">Preventive maintenance</div>';
       if (a.ppm === undefined) h += '<div class="ghq-note">Open with internet to see PPM details.</div>';
       else if (!p) h += '<div class="ghq-note">No PPM scheduled for this equipment.</div>';
@@ -4300,15 +4300,22 @@
      A floor is a set of boxes (riser → tap-off → ATS → panels → LDB / PDB) drawn as a tree. Tap an LDB / PDB to open its circuit schedule.
      Everyone views, only Admin edits. ---------- */
   var FS_FLOORS = ['B4', 'B3', 'B2', 'B1', 'G', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15'], FS_DISC = ['Electrical', 'HVAC', 'Plumbing', 'VT', 'Other'];
-  var FS_ICON = { Electrical: 'fa-bolt', HVAC: 'fa-fan', Plumbing: 'fa-droplet', VT: 'fa-elevator', Other: 'fa-gear' }, fsl = LS.get('ghq_fsld', { sch: [], canEdit: false }), fsDisc = 'Electrical', fsFloor = 'G', fsCur = [], fsCurA = null, fsEditId = '';
-  if (!fsl.sch) fsl.sch = [];
+  var FS_ICON = { Electrical: 'fa-bolt', HVAC: 'fa-fan', Plumbing: 'fa-droplet', VT: 'fa-elevator', Other: 'fa-gear' }, fsl = LS.get('ghq_fsld', { slds: [], eq: [], sch: [], canEdit: false }), fsDisc = 'Electrical', fsFloor = 'G', fsCur = [], fsCurE = null, fsCurS = null, fsFormFloor = 'G';
+  if (!fsl.slds) fsl.slds = []; if (!fsl.eq) fsl.eq = []; if (!fsl.sch) fsl.sch = [];
   var FS_PH = { R: ['#ef4444', 'R-Phase'], Y: ['#eab308', 'Y-Phase'], B: ['#3b82f6', 'B-Phase'] };
   function fsName(f) { return f === 'G' ? 'Ground floor' : /^B\d/.test(f) ? 'Basement ' + f.slice(1) : 'Floor ' + f; }
   function fsCode(f) { return /^\d+$/.test(f) ? 'L' + p2(+f) : f === 'G' ? 'GF' : f; }
   function fsAdmin() { return !!session && session.role === 'admin'; }
-  function fsEquip(f, d) { return assets.items.filter(function (a) { return a.floor === f && a.cat === d; }).sort(function (a, b) { return String(a.tag || a.name).localeCompare(String(b.tag || b.name), undefined, { numeric: true }); }); }
-  function fsSch(aid, node) { var k = String(node).toLowerCase(); return fsl.sch.filter(function (x) { return x.aid === aid && String(x.node).toLowerCase() === k; })[0] || null; }
+  function fsNum(a, b) { return String(a).localeCompare(String(b), undefined, { numeric: true }); }
+  function fsEquip(f, d) { return fsl.eq.filter(function (e) { return e.floor === f && e.disc === d; }).sort(function (a, b) { return fsNum(a.name, b.name); }); }
+  function fsSldOf(id) { return fsl.slds.filter(function (x) { return x.id === id; })[0] || null; }
+  function fsEqOf(id) { return fsl.eq.filter(function (x) { return x.id === id; })[0] || null; }
+  function fsLinkOf(a) { return a ? fsl.eq.filter(function (e) { return e.aid === a.id; })[0] || null : null; }
+  function fsAstOf(id) { return id ? assets.items.filter(function (a) { return a.id === id; })[0] || null : null; }
+  function fsSch(sid, node) { var k = String(node).toLowerCase(); return fsl.sch.filter(function (x) { return x.sid === sid && String(x.node).toLowerCase() === k; })[0] || null; }
   function fsIsDb(n) { return /(^|[^a-z])(l?db|pdb|db|distribution)([^a-z]|$)/i.test(n.type || ''); }
+  function fsSldFloor(sid) { var e = fsl.eq.filter(function (x) { return x.sld === sid; })[0]; return e ? e.floor : ''; }
+  function fsSldLabel(x) { var us = fsl.eq.filter(function (e) { return e.sld === x.id; }); return (x.title || 'SLD') + ' — ' + us.slice(0, 3).map(function (e) { return e.name; }).join(', ') + (us.length > 3 ? ' +' + (us.length - 3) : ''); }
   function injectFs() {
     if (!session) return;
     if (!$('screen-fsld')) {
@@ -4323,7 +4330,7 @@
   }
   function fsPull() {
     if (LOCAL || !session || !navigator.onLine) return Promise.resolve();
-    return api('fsld_list').then(function (r) { if (r && r.ok && Array.isArray(r.sch)) { fsl = { sch: r.sch, canEdit: !!r.canEdit }; LS.set('ghq_fsld', fsl); } }).catch(function () {});
+    return api('fsld_list').then(function (r) { if (r && r.ok && Array.isArray(r.slds)) { fsl = { slds: r.slds, eq: r.eq || [], sch: r.sch || [], canEdit: !!r.canEdit }; LS.set('ghq_fsld', fsl); } }).catch(function () {});
   }
   /* "Name | Type | Location | Fed from (a ; b) | Rating" per line → boxes */
   function fsParse(t) {
@@ -4369,14 +4376,14 @@
     return n.hi ? '#d4af37' : n.virt ? '#60a5fa' : fsIsDb(n) ? '#34d399' : /riser|source|rm-|transformer|dg|ups/.test(t) ? '#fbbf24' : /tap/.test(t) ? '#fb923c' : /ats|changeover/.test(t) ? '#22d3ee' : /hvac|chiller|ahu|pump|tank|riser/.test(t) ? '#a78bfa' : '#e2e8f0';
   }
   function fsKey(x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
-  /* boxes of one panel's diagram; the box that is the panel / equipment itself is shown in gold */
-  function fsNodesOf(a) {
-    var nodes = a && a.dg && a.dg.text ? fsParse(a.dg.text) : [], me = [a && a.tag, a && a.name].filter(function (x) { return x; }).map(fsKey);
+  /* boxes of an SLD; the box named like this equipment (or its Assets tag / name) is shown in gold */
+  function fsNodesOf(e) {
+    var s = e && fsSldOf(e.sld), nodes = s ? fsParse(s.text) : [], as = e && fsAstOf(e.aid), me = [e && e.name, as && as.tag, as && as.name].filter(function (x) { return x; }).map(fsKey);
     nodes.forEach(function (n) { if (me.indexOf(fsKey(n.name)) >= 0) n.hi = true; });
     return nodes;
   }
   function fsSvg(nodes) {
-    var L = fsLayout(nodes), o = [], e = [], aid = fsCurA ? fsCurA.id : '';
+    var L = fsLayout(nodes), o = [], e = [], sid = fsCurS ? fsCurS.id : '';
     nodes.forEach(function (n, i) {
       n.parents.forEach(function (p) {
         var a = L.pos[p], b = L.pos[i], x1 = a.x + L.W / 2, y1 = a.y + L.H, x2 = b.x + L.W / 2, y2 = b.y, my = y2 - L.GY / 2;
@@ -4384,7 +4391,7 @@
       });
     });
     nodes.forEach(function (n, i) {
-      var q = L.pos[i], c = fsTone(n), db = fsIsDb(n), has = db && !!fsSch(aid, n.name), nm = fsWrap(n.name, 19), sub = [n.loc ? '(' + n.loc + ')' : '', n.rating].filter(function (x) { return x; }).join(' · ');
+      var q = L.pos[i], c = fsTone(n), db = fsIsDb(n), has = db && !!fsSch(sid, n.name), nm = fsWrap(n.name, 19), sub = [n.loc ? '(' + n.loc + ')' : '', n.rating].filter(function (x) { return x; }).join(' · ');
       var tx = q.x + L.W / 2, ty = q.y + 14 + (nm.length === 1 ? 5 : 0);
       o.push('<g onclick="GHQ.fsNode(' + i + ')" style="cursor:pointer"><rect x="' + q.x + '" y="' + q.y + '" width="' + L.W + '" height="' + L.H + '" rx="6" fill="' + c + '" fill-opacity="' + (db || n.hi ? .16 : .08) + '" stroke="' + c + '" stroke-width="' + (db || n.hi ? 1.8 : 1.3) + '"' + (n.bad.length ? ' stroke-dasharray="4 3"' : '') + '/>' +
         nm.map(function (l, k) { return '<text x="' + tx + '" y="' + (ty + k * 12) + '" text-anchor="middle" font-size="10.5" font-weight="700" fill="#e2e8f0">' + esc(l) + '</text>'; }).join('') +
@@ -4393,19 +4400,25 @@
     });
     return '<svg xmlns="http://www.w3.org/2000/svg" width="' + L.w + '" height="' + L.h + '" viewBox="0 0 ' + L.w + ' ' + L.h + '" style="display:block;margin:0 auto">' + e.join('') + o.join('') + '</svg>';
   }
-  /* SLD of one panel / equipment: used by Floor SLD and by the Asset details that open from its QR code */
-  function fsSldBlock(a) {
-    fsCurA = a; var nodes = fsNodesOf(a), has = nodes.length; fsCur = nodes;
-    return '<div class="sub-section-header" style="margin-top:10px">Power supply · SLD' + (fsAdmin() ? ' <a href="javascript:GHQ.fsDgForm(\'' + esc(a.id) + '\')" style="float:right;color:var(--gold-light);font-size:.74rem">' + (has ? '✎ Edit' : '+ Add SLD') + '</a>' : '') + '</div>' +
-      (has ? '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;background:rgba(0,0,0,.18);border-radius:10px;padding:8px 4px">' + fsSvg(nodes) + '</div><div class="ghq-note" style="font-size:.66rem">Swipe sideways for the whole diagram. Tap a box for details. Green ▦ boxes (LDB / PDB) open the circuit schedule.</div>' + (a.dg && a.dg.by ? '<div class="ghq-note" style="font-size:.66rem">Updated by ' + esc(a.dg.by) + (a.dg.at ? ' · ' + esc(a.dg.at) : '') + '</div>' : '')
-        : '<div class="ghq-note">SLD is not added yet.' + (fsAdmin() ? '' : ' Admin can add it.') + '</div>');
+  /* the SLD of one equipment entry: used by Floor SLD and by Asset details (QR) of the Assets equipment linked to it */
+  function fsSldBlock(e) {
+    fsCurE = e; fsCurS = fsSldOf(e.sld); var nodes = fsNodesOf(e), has = nodes.length, n = fsl.eq.filter(function (x) { return x.sld === e.sld; }).length; fsCur = nodes;
+    return '<div class="sub-section-header" style="margin-top:10px">Power supply · SLD' + (fsAdmin() && fsCurS ? ' <a href="javascript:GHQ.fsSldForm(\'' + esc(e.sld) + '\')" style="float:right;color:var(--gold-light);font-size:.74rem">✎ Edit SLD' + (n > 1 ? ' (shared by ' + n + ')' : '') + '</a>' : '') + '</div>' +
+      (has ? '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;background:rgba(0,0,0,.18);border-radius:10px;padding:8px 4px">' + fsSvg(nodes) + '</div><div class="ghq-note" style="font-size:.66rem">Swipe sideways for the whole diagram. Tap a box for details. Green ▦ boxes (LDB / PDB) open the circuit schedule.</div>' + (fsCurS.by ? '<div class="ghq-note" style="font-size:.66rem">Updated by ' + esc(fsCurS.by) + (fsCurS.at ? ' · ' + esc(fsCurS.at) : '') + '</div>' : '') : '<div class="ghq-note">SLD is not available.</div>');
   }
+  /* Asset details (opened from QR): shows the SLD only if the equipment is linked in Floor SLD */
+  function fsAssetSld(a) {
+    var e = fsLinkOf(a);
+    if (!e) return '<div class="sub-section-header" style="margin-top:10px">Power supply · SLD</div><div class="ghq-note">No SLD is linked to this equipment.' + (fsAdmin() ? ' Admin: add it in Floor SLD and link this equipment.' : '') + '</div>';
+    return fsSldBlock(e);
+  }
+  function fsAssetFloor(a) { var e = fsLinkOf(a); return e ? fsName(e.floor) : ''; }
   function renderFs() {
     var el = $('fs-body'); if (!el) return;
     if (FS_DISC.indexOf(fsDisc) < 0) fsDisc = 'Electrical'; if (FS_FLOORS.indexOf(fsFloor) < 0) fsFloor = 'G';
     var eq = fsEquip(fsFloor, fsDisc);
     var h = '<div class="sub-section-header" style="margin:0 0 4px">1 · Floor</div><div style="display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;margin-bottom:4px;-webkit-overflow-scrolling:touch">' + FS_FLOORS.map(function (f) {
-      var on = f === fsFloor, has = assets.items.some(function (a) { return a.floor === f; });
+      var on = f === fsFloor, has = fsl.eq.some(function (e) { return e.floor === f; });
       return '<button onclick="GHQ.fsSel(\'f\',\'' + f + '\')" style="flex:0 0 auto;min-width:42px;padding:8px 10px;border-radius:8px;border:1.5px solid ' + (on ? 'var(--gold-primary)' : 'rgba(226,232,240,.3)') + ';background:' + (on ? 'rgba(212,175,55,.22)' : 'rgba(255,255,255,.04)') + ';color:' + (on ? 'var(--gold-light)' : '#e2e8f0') + ';font-weight:700;font-size:.8rem;position:relative">' + f + (has ? '<span style="position:absolute;top:2px;right:4px;width:6px;height:6px;border-radius:50%;background:#34d399"></span>' : '') + '</button>';
     }).join('') + '</div>';
     h += '<div class="sub-section-header" style="margin:0 0 4px">2 · Type</div><div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:8px;-webkit-overflow-scrolling:touch">' + FS_DISC.map(function (x) {
@@ -4413,32 +4426,33 @@
       return '<button class="ghq-btn' + (on ? '' : ' ghost') + '" style="flex:0 0 auto;font-size:.76rem;padding:9px 12px;white-space:nowrap" onclick="GHQ.fsSel(\'d\',\'' + x + '\')"><i class="fa-solid ' + FS_ICON[x] + '"></i> ' + x + (n ? ' · ' + n : '') + '</button>';
     }).join('') + '</div>';
     h += '<div class="section-title"><span>' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + '</span><span style="font-size:.72rem;color:var(--cyan)">' + eq.length + ' equipment</span></div>';
-    if (!eq.length) h += '<div class="ghq-note">No ' + esc(fsDisc) + ' panel / equipment is added on ' + esc(fsName(fsFloor)) + ' yet.' + (fsAdmin() ? '' : ' Admin can add it.') + '</div>';
-    else h += '<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' + eq.map(function (a) {
-      var has = !!(a.dg && a.dg.text);
-      return '<div onclick="GHQ.fsEqSld(\'' + esc(a.id) + '\')" style="cursor:pointer;display:flex;align-items:center;gap:10px;border:1.5px solid ' + (has ? '#34d399' : 'rgba(226,232,240,.35)') + ';background:' + (has ? 'rgba(52,211,153,.07)' : 'rgba(255,255,255,.03)') + ';border-radius:8px;padding:10px 12px"><div style="flex:1;min-width:0"><div style="font-size:.86rem;font-weight:700;color:#e2e8f0;overflow-wrap:anywhere">' + esc(a.tag || a.name) + '</div><div style="font-size:.7rem;color:var(--text-muted);overflow-wrap:anywhere">' + esc((a.tag ? a.name : '') + (a.loc ? (a.tag ? ' · ' : '') + a.loc : '')) + '</div></div><span style="color:' + (has ? '#34d399' : 'var(--text-muted)') + ';font-size:.8rem;white-space:nowrap">' + (has ? '✔ ' : '') + 'SLD ›</span></div>';
-    }).join('') + '</div><div class="ghq-note" style="font-size:.66rem">Tap a panel to open its SLD.</div>';
-    if (fsAdmin()) h += '<button class="ghq-btn" style="margin-top:10px;width:100%" onclick="GHQ.fsAssignForm()"><i class="fa-solid fa-plus"></i> Add / remove ' + esc(fsDisc) + ' equipment on ' + esc(fsName(fsFloor)) + '</button>';
+    if (!eq.length) h += '<div class="ghq-note">No ' + esc(fsDisc) + ' equipment is added on ' + esc(fsName(fsFloor)) + ' yet.' + (fsAdmin() ? '' : ' Admin can add it.') + '</div>';
+    else h += '<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' + eq.map(function (e) {
+      var as = fsAstOf(e.aid);
+      return '<div onclick="GHQ.fsEqSld(\'' + esc(e.id) + '\')" style="cursor:pointer;display:flex;align-items:center;gap:10px;border:1.5px solid #34d399;background:rgba(52,211,153,.07);border-radius:8px;padding:10px 12px"><div style="flex:1;min-width:0"><div style="font-size:.86rem;font-weight:700;color:#e2e8f0;overflow-wrap:anywhere">' + esc(e.name) + '</div>' + (as ? '<div style="font-size:.7rem;color:var(--text-muted);overflow-wrap:anywhere">🔗 ' + esc((as.tag ? as.tag + ' · ' : '') + as.name) + '</div>' : '') + '</div><span style="color:#34d399;font-size:.8rem;white-space:nowrap">SLD ›</span></div>';
+    }).join('') + '</div><div class="ghq-note" style="font-size:.66rem">Tap an equipment to open its SLD.</div>';
+    if (fsAdmin()) h += '<button class="ghq-btn" style="margin-top:10px;width:100%" onclick="GHQ.fsAddForm()"><i class="fa-solid fa-plus"></i> Add equipment · ' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + '</button>';
     el.innerHTML = h;
   }
   function fsSel(k, v) { if (k === 'd') fsDisc = v; else fsFloor = v; try { LS.set('ghq_fsel', [fsDisc, fsFloor]); } catch (e) { } renderFs(); }
-  /* SLD of one panel in a popup */
-  function fsEqSld(id) {
-    var a = assets.items.filter(function (x) { return x.id === id; })[0]; if (!a) return;
+  /* SLD of one equipment in a popup */
+  function fsEqSld(eid) {
+    var e = fsEqOf(eid); if (!e) return; var as = fsAstOf(e.aid);
     closeModal();
-    modal('<h3 class="ghq-h3">' + esc(a.tag || a.name) + '</h3><div class="ghq-note">' + esc((a.tag ? a.name : '') + (a.loc ? (a.tag ? ' · ' : '') + a.loc : '') + (a.floor ? ' · ' + fsName(a.floor) : '')) + '</div>' + fsSldBlock(a) + '<button class="ghq-btn ghost" style="margin-top:10px;width:100%" onclick="GHQ.closeModal()">Close</button>');
+    modal('<h3 class="ghq-h3">' + esc(e.name) + '</h3><div class="ghq-note">' + esc(fsName(e.floor) + ' · ' + e.disc) + (as ? ' · Assets: ' + esc(as.tag || as.name) : ' · not linked to Assets') + '</div>' + fsSldBlock(e) +
+      (fsAdmin() ? '<button class="ghq-btn ghost" style="margin-top:10px;width:100%" onclick="GHQ.fsEqForm(\'' + esc(e.id) + '\')"><i class="fa-solid fa-pen"></i> Edit equipment / link to Assets</button>' : '') + '<button class="ghq-btn ghost" style="margin-top:6px;width:100%" onclick="GHQ.closeModal()">Close</button>');
   }
   /* a box of the diagram was tapped */
   function fsNode(i) {
-    var n = fsCur[i], a = fsCurA; if (!n || !a) return;
-    var kids = fsCur.filter(function (x) { return x.parents.indexOf(i) >= 0; }), sc = fsIsDb(n) ? fsSch(a.id, n.name) : null, row = function (l, v) { return v ? '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;padding:3px 0;border-bottom:1px dashed rgba(212,175,55,.15)"><span style="color:var(--text-muted)">' + l + '</span><b style="color:#e2e8f0;text-align:right">' + esc(v) + '</b></div>' : ''; };
-    var h = '<h3 class="ghq-h3">' + esc(n.name) + '</h3><div class="ghq-note">' + esc(a.tag || a.name) + (a.floor ? ' · ' + esc(fsName(a.floor)) : '') + '</div>' + row('Type', n.type) + row('Location', n.loc) + row('Rating', n.rating) + row('Fed from', n.from.join(', ')) + row('Feeds', kids.map(function (k) { return k.name; }).join(', '));
+    var n = fsCur[i], e = fsCurE, s = fsCurS; if (!n || !e || !s) return;
+    var kids = fsCur.filter(function (x) { return x.parents.indexOf(i) >= 0; }), sc = fsIsDb(n) ? fsSch(s.id, n.name) : null, row = function (l, v) { return v ? '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.78rem;padding:3px 0;border-bottom:1px dashed rgba(212,175,55,.15)"><span style="color:var(--text-muted)">' + l + '</span><b style="color:#e2e8f0;text-align:right">' + esc(v) + '</b></div>' : ''; };
+    var h = '<h3 class="ghq-h3">' + esc(n.name) + '</h3><div class="ghq-note">' + esc(e.name) + ' · ' + esc(fsName(e.floor)) + '</div>' + row('Type', n.type) + row('Location', n.loc) + row('Rating', n.rating) + row('Fed from', n.from.join(', ')) + row('Feeds', kids.map(function (k) { return k.name; }).join(', '));
     if (n.bad.length) h += '<div class="ghq-note" style="color:#fbbf24">Not found in this diagram: ' + esc(n.bad.join(', ')) + '</div>';
     if (fsIsDb(n)) {
       h += '<div class="sub-section-header" style="margin-top:10px">DB schedule' + (fsAdmin() ? ' <a href="javascript:GHQ.fsSchForm(' + i + ')" style="float:right;color:var(--gold-light);font-size:.74rem">' + (sc ? '✎ Edit' : '+ Add') + '</a>' : '') + '</div>';
       h += sc ? fsSchHtml(sc.data, n) + '<div class="ghq-note" style="font-size:.66rem">Updated by ' + esc(sc.by || '') + (sc.at ? ' · ' + esc(sc.at) : '') + '</div>' : '<div class="ghq-note">Schedule is not added yet.</div>';
     }
-    h += '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.fsEqSld(\'' + esc(a.id) + '\')">‹ Back to SLD</button><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Close</button></div>';
+    h += '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.fsEqSld(\'' + esc(e.id) + '\')">‹ Back to SLD</button><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Close</button></div>';
     closeModal(); modal(h);
   }
   function fsSchTotals(s) { var t = { R: 0, Y: 0, B: 0 }; (s.groups || []).forEach(function (g) { (g.rows || []).forEach(function (r) { t[g.ph] = (t[g.ph] || 0) + (Number(r.load) || 0); }); }); return t; }
@@ -4462,7 +4476,7 @@
   function fsSchForm(i) {
     if (!fsAdmin()) { toast('Only Admin can edit the DB schedule'); return; }
     var n = fsCur[i]; if (!n) return;
-    var cur = (fsSch(fsCurA.id, n.name) || {}).data || { hdr: { db: n.name, loc: n.loc }, groups: [] }, hd = cur.hdr || {}, g = function (ph) { return (cur.groups || []).filter(function (x) { return x.ph === ph; })[0] || { ph: ph, label: '', rows: [] }; };
+    var cur = (fsSch(fsCurS.id, n.name) || {}).data || { hdr: { db: n.name, loc: n.loc }, groups: [] }, hd = cur.hdr || {}, g = function (ph) { return (cur.groups || []).filter(function (x) { return x.ph === ph; })[0] || { ph: ph, label: '', rows: [] }; };
     var inp = function (id, l, v) { return '<label class="ghq-lbl">' + l + '</label><input id="' + id + '" class="ghq-input" value="' + esc(v || '') + '">'; };
     var grp = function (ph) {
       var x = g(ph), col = FS_PH[ph][0];
@@ -4476,7 +4490,7 @@
       '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.fsNode(' + i + ')">Cancel</button><button class="ghq-btn" onclick="GHQ.fsSchSave(' + i + ')">Save schedule</button></div>');
   }
   function fsSchSave(i) {
-    var n = fsCur[i], a = fsCurA; if (!n || !a) return;
+    var n = fsCur[i], e = fsCurE, s = fsCurS; if (!n || !e || !s) return;
     var v = function (k) { return (($(k) || {}).value || '').trim(); };
     var data = { hdr: { area: v('ds-area'), loc: v('ds-loc'), db: v('ds-db'), type: v('ds-type'), inc: v('ds-inc') }, groups: [] };
     ['R', 'Y', 'B'].forEach(function (ph) {
@@ -4486,14 +4500,115 @@
       });
       data.groups.push({ ph: ph, label: v('ds-l' + ph), rows: rows });
     });
-    var name = n.name, aid = a.id;
-    var back = function () { var x = assets.items.filter(function (y) { return y.id === aid; })[0]; if (!x) return; fsCurA = x; fsCur = fsNodesOf(x); var j = fsCur.map(function (q) { return q.name; }).indexOf(name); if (j >= 0) fsNode(j); };
-    if (LOCAL) {
-      fsl.sch = fsl.sch.filter(function (x) { return !(x.aid === aid && String(x.node).toLowerCase() === name.toLowerCase()); });
-      fsl.sch.push({ aid: aid, node: name, data: data, by: session.name, at: '' }); LS.set('ghq_fsld', fsl); toast('✔ Saved (this device only)'); back(); return;
-    }
+    var name = n.name, sid = s.id, eid = e.id;
+    var back = function () { var x = fsEqOf(eid); if (!x) return; fsCurE = x; fsCurS = fsSldOf(x.sld); fsCur = fsNodesOf(x); var j = fsCur.map(function (q) { return q.name; }).indexOf(name); if (j >= 0) fsNode(j); };
+    fsRun('dbs_save', { sid: sid, node: name, data: data }, function () {
+      fsl.sch = fsl.sch.filter(function (x) { return !(x.sid === sid && String(x.node).toLowerCase() === name.toLowerCase()); }); fsl.sch.push({ sid: sid, node: name, data: data, by: session.name, at: '' });
+    }, back);
+  }
+  /* save to the server (or only on this device in preview / test mode) */
+  function fsRun(route, body, local, after) {
+    if (LOCAL) { local(); LS.set('ghq_fsld', fsl); toast('✔ Saved (this device only)'); after(); return; }
     if (!navigator.onLine) { toast('Internet required'); return; }
-    api('dbs_save', { aid: aid, node: name, data: data }).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); toast('✔ Schedule saved'); return fsPull(); }).then(back).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
+    api(route, body).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); toast('✔ Saved'); return fsPull(); }).then(after).catch(function (er) { toast('Error: ' + (er && er.message || er)); });
+  }
+  function fsGcLocal() { var u = {}; fsl.eq.forEach(function (x) { u[x.sld] = 1; }); fsl.slds = fsl.slds.filter(function (x) { return u[x.id]; }); fsl.sch = fsl.sch.filter(function (x) { return u[x.sid]; }); }
+  function fsLocalEq(b) {
+    var t = Date.now(), sid = b.sld;
+    if (!sid) { sid = 'SLD-L' + t; fsl.slds.push({ id: sid, title: b.newSld.title, text: b.newSld.text, by: session.name, at: '' }); }
+    var unlink = function (aid, ex) { if (aid) fsl.eq.forEach(function (x) { if (x.aid === aid && x.id !== ex) x.aid = ''; }); };
+    if (b.id) fsl.eq.forEach(function (x) { if (x.id === b.id) { x.name = b.name; x.sld = sid; x.aid = b.aid || ''; unlink(b.aid, b.id); } });
+    else (b.names || []).forEach(function (nm, i) { var id = 'FE-L' + t + i; fsl.eq.push({ id: id, floor: b.floor, disc: b.disc, name: nm, sld: sid, aid: b.aid || '' }); unlink(b.aid, id); });
+    fsGcLocal();
+  }
+  function fsLinkOpts(d, cur, eid) {
+    var as = assets.items.slice().sort(function (a, b) { return (a.cat === d ? 0 : 1) - (b.cat === d ? 0 : 1) || fsNum(a.tag || a.name, b.tag || b.name); });
+    return '<option value="">— not linked —</option>' + as.map(function (a) { var l = fsLinkOf(a); return '<option value="' + esc(a.id) + '"' + (a.id === cur ? ' selected' : '') + '>' + esc((a.cat !== d ? '[' + a.cat + '] ' : '') + (a.tag ? a.tag + ' · ' : '') + a.name + (l && l.id !== eid ? ' (now: ' + l.name + ')' : '')) + '</option>'; }).join('');
+  }
+  var FS_HELP = '<div class="ghq-note">One box per line: <b>Name | Type | Location | Fed from | Rating</b>. "Fed from" is the name of the box above it; for two sources separate with <b>;</b> (e.g. RM-03 (W) ; RM-04 (S)). Type: Source, Transformer, Riser, Tap-off, ATS, Panel, LDB, PDB … LDB / PDB boxes open a circuit schedule. A box named like the equipment is shown in gold.</div>';
+  function fsDrawArea(text) {
+    var all = fsl.slds.slice().sort(function (a, b) { return fsNum(a.title, b.title); });
+    return '<label class="ghq-lbl">SLD title (optional)</label><input id="fs-stitle" class="ghq-input" placeholder="e.g. Driver panels SLD">' + FS_HELP +
+      '<div class="ghq-grid2" style="margin-top:4px"><button class="ghq-btn ghost" style="font-size:.72rem" onclick="GHQ.fsEx()">Insert example</button>' +
+      (all.length ? '<select class="cal-select" style="width:100%" onchange="GHQ.fsCopy(this.value)"><option value="">Copy from…</option>' + all.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(fsSldLabel(x)) + '</option>'; }).join('') + '</select>' : '<span></span>') + '</div>' +
+      '<textarea id="fs-text" class="ghq-input" rows="11" style="font-size:.72rem;white-space:pre" placeholder="HT PANEL | Source&#10;TR-16 | Transformer | | HT PANEL&#10;L06 ATS PANEL-1 | ATS | L06M09 | TR-16">' + esc(text || '') + '</textarea>';
+  }
+  function fsAddForm() {
+    if (!fsAdmin()) { toast('Only Admin can add equipment'); return; }
+    fsFormFloor = fsFloor;
+    var all = fsl.slds.slice().sort(function (a, b) { return fsNum(a.title, b.title); });
+    closeModal();
+    modal('<h3 class="ghq-h3">Add equipment</h3><div class="ghq-note">' + esc(fsName(fsFloor) + ' · ' + fsDisc) + '</div>' +
+      '<label class="ghq-lbl">Equipment name — one per line *</label><textarea id="fs-names" class="ghq-input" rows="3" placeholder="DRIVER 01&#10;DRIVER 02&#10;DRIVER 03" oninput="GHQ.fsNamesChg()"></textarea>' +
+      '<label class="ghq-lbl">SLD *</label><select id="fs-sldsel" class="cal-select" style="width:100%" onchange="GHQ.fsPickSld(this.value)"><option value="">➕ New SLD (draw below)</option>' + all.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(fsSldLabel(x)) + '</option>'; }).join('') + '</select>' +
+      '<div class="ghq-note" style="font-size:.66rem">Same SLD for 3 or more equipment? Pick that SLD here and just write all the names above.</div>' +
+      '<div id="fs-new">' + fsDrawArea('') + '</div>' +
+      '<label class="ghq-lbl">Link to Assets equipment (optional)</label><select id="fs-link" class="cal-select" style="width:100%">' + fsLinkOpts(fsDisc, '', '') + '</select><div id="fs-linknote" class="ghq-note" style="font-size:.66rem">When linked, this SLD also shows when the equipment QR is scanned.</div>' +
+      '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" onclick="GHQ.fsAddSave()">Save</button></div>');
+  }
+  function fsNamesChg() {
+    var n = (($('fs-names') || {}).value || '').split('\n').filter(function (x) { return x.trim(); }).length, l = $('fs-link'), t = $('fs-linknote'); if (!l) return;
+    l.disabled = n > 1; if (n > 1) l.value = ''; if (t) t.textContent = n > 1 ? 'Linking works for one equipment at a time. Save the names first, then open each one and link it.' : 'When linked, this SLD also shows when the equipment QR is scanned.';
+  }
+  function fsPickSld(v) { var d = $('fs-new'); if (d) d.style.display = v ? 'none' : 'block'; }
+  function fsAddSave() {
+    var names = (($('fs-names') || {}).value || '').split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+    if (!names.length) { toast('Enter the equipment name'); return; }
+    var sid = ($('fs-sldsel') || {}).value || '', body = { floor: fsFloor, disc: fsDisc, names: names, aid: names.length === 1 ? (($('fs-link') || {}).value || '') : '' };
+    if (sid) body.sld = sid;
+    else {
+      var text = (($('fs-text') || {}).value || '').split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x; }).join('\n');
+      if (!text) { toast('Draw the SLD or pick an existing one'); return; }
+      var bad = []; fsParse(text).forEach(function (n) { n.bad.forEach(function (b) { bad.push(n.name + ' ← ' + b); }); });
+      if (bad.length && !confirm('These "Fed from" names are not in the diagram:\n' + bad.slice(0, 6).join('\n') + '\n\nSave anyway?')) return;
+      body.newSld = { title: (($('fs-stitle') || {}).value || '').trim() || names[0], text: text };
+    }
+    fsRun('fsld_eq_save', body, function () { fsLocalEq(body); }, function () { closeModal(); renderFs(); });
+  }
+  function fsEqForm(eid) {
+    if (!fsAdmin()) { toast('Only Admin can edit'); return; }
+    var e = fsEqOf(eid); if (!e) return; fsFormFloor = e.floor;
+    closeModal();
+    modal('<h3 class="ghq-h3">Edit equipment</h3><div class="ghq-note">' + esc(fsName(e.floor) + ' · ' + e.disc) + '</div>' +
+      '<label class="ghq-lbl">Equipment name *</label><input id="fs-ename" class="ghq-input" value="' + esc(e.name) + '">' +
+      '<label class="ghq-lbl">SLD</label><select id="fs-sldsel" class="cal-select" style="width:100%">' + fsl.slds.slice().sort(function (a, b) { return fsNum(a.title, b.title); }).map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === e.sld ? ' selected' : '') + '>' + esc(fsSldLabel(x)) + '</option>'; }).join('') + '</select>' +
+      '<label class="ghq-lbl">Link to Assets equipment</label><select id="fs-link" class="cal-select" style="width:100%">' + fsLinkOpts(e.disc, e.aid, e.id) + '</select><div class="ghq-note" style="font-size:.66rem">When linked, this SLD also shows when the equipment QR is scanned.</div>' +
+      '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.fsEqSld(\'' + esc(e.id) + '\')">Cancel</button><button class="ghq-btn" onclick="GHQ.fsEqSave(\'' + esc(e.id) + '\')">Save</button></div>' +
+      '<button class="ghq-btn ghost" style="margin-top:6px;width:100%;color:#f87171;border-color:#f87171" onclick="GHQ.fsEqDel(\'' + esc(e.id) + '\')">Delete this equipment from Floor SLD</button>');
+  }
+  function fsEqSave(eid) {
+    var e = fsEqOf(eid); if (!e) return; var nm = (($('fs-ename') || {}).value || '').trim(); if (!nm) { toast('Enter the equipment name'); return; }
+    var body = { id: eid, floor: e.floor, disc: e.disc, name: nm, sld: ($('fs-sldsel') || {}).value || e.sld, aid: ($('fs-link') || {}).value || '' };
+    fsRun('fsld_eq_save', body, function () { fsLocalEq(body); }, function () { renderFs(); fsEqSld(eid); });
+  }
+  function fsEqDel(eid) {
+    var e = fsEqOf(eid); if (!e || !confirm('Delete "' + e.name + '" from Floor SLD? (The Assets equipment is not deleted.)')) return;
+    fsRun('fsld_eq_del', { id: eid }, function () { fsl.eq = fsl.eq.filter(function (x) { return x.id !== eid; }); fsGcLocal(); }, function () { closeModal(); renderFs(); });
+  }
+  /* edit the diagram of an existing SLD (every equipment that shares it sees the change) */
+  function fsSldForm(sid) {
+    if (!fsAdmin()) { toast('Only Admin can edit the SLD'); return; }
+    var s = fsSldOf(sid); if (!s) return; fsFormFloor = fsSldFloor(sid) || fsFloor; var us = fsl.eq.filter(function (e) { return e.sld === sid; });
+    closeModal();
+    modal('<h3 class="ghq-h3">Edit SLD</h3><div class="ghq-note">Used by ' + us.length + ': ' + esc(us.map(function (e) { return e.name; }).join(', ')) + '</div>' + fsDrawArea(s.text) +
+      '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.fsBack()">Cancel</button><button class="ghq-btn" onclick="GHQ.fsSldSave(\'' + esc(sid) + '\')">Save SLD</button></div>');
+    if ($('fs-stitle')) $('fs-stitle').value = s.title || '';
+  }
+  function fsBack() { if (fsCurE) fsEqSld(fsCurE.id); else closeModal(); }
+  function fsSldSave(sid) {
+    var text = (($('fs-text') || {}).value || '').split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x; }).join('\n'); if (!text) { toast('The diagram is empty'); return; }
+    var bad = []; fsParse(text).forEach(function (n) { n.bad.forEach(function (b) { bad.push(n.name + ' ← ' + b); }); });
+    if (bad.length && !confirm('These "Fed from" names are not in the diagram:\n' + bad.slice(0, 6).join('\n') + '\n\nSave anyway?')) return;
+    var body = { id: sid, title: (($('fs-stitle') || {}).value || '').trim(), text: text };
+    fsRun('fsld_sld_save', body, function () { fsl.slds.forEach(function (x) { if (x.id === sid) { x.title = body.title || x.title; x.text = text; x.by = session.name; x.at = ''; } }); }, function () { renderFs(); fsBack(); });
+  }
+  function fsEx() { var t = $('fs-text'); if (t && (!t.value.trim() || confirm('Replace the text with the example?'))) t.value = fsExample(fsCode(fsFormFloor)); }
+  function fsCopy(src) {
+    var o = fsSldOf(src); if (!o || !$('fs-text')) return;
+    var oc = fsSldFloor(src), A = oc ? fsCode(oc) : '', B = fsCode(fsFormFloor), t = o.text;
+    if (A && A !== B) t = t.split(A).join(B);          // L06 … → L07 … (names, locations)
+    if ($('fs-text').value.trim() && !confirm('Replace the text with this SLD?')) return;
+    $('fs-text').value = t;
   }
   function fsExample(c) {
     return ['HT PANEL | Source', 'TR-16 | Transformer | | HT PANEL', 'TR-18 | Transformer | | HT PANEL', 'RM-03 (W) | Riser | | TR-16', 'RM-04 (S) | Riser | | TR-18',
@@ -4502,64 +4617,9 @@
       c + ' COMMON PANEL-1 | Panel | ' + c + 'Q02 | ' + c + ' ATS PANEL-1', c + ' HVAC PANEL-1 | Panel | ' + c + 'Q02 | ' + c + ' ATS PANEL-1',
       'LDB-1/' + c + '-1 | LDB | ' + c + 'Q02 | ' + c + ' COMMON PANEL-1', 'PDB-1/' + c + '-1 | PDB | ' + c + 'Q02 | ' + c + ' COMMON PANEL-1'].join('\n');
   }
-  function fsDgForm(id) {
-    if (!fsAdmin()) { toast('Only Admin can edit the SLD'); return; }
-    var a = assets.items.filter(function (x) { return x.id === id; })[0]; if (!a) return; fsEditId = id;
-    var others = assets.items.filter(function (x) { return x.id !== id && x.dg && x.dg.text; }).sort(function (x, y) { return (x.cat === a.cat ? 0 : 1) - (y.cat === a.cat ? 0 : 1) || String(x.tag || x.name).localeCompare(String(y.tag || y.name), undefined, { numeric: true }); });
-    closeModal();
-    modal('<h3 class="ghq-h3">SLD · ' + esc(a.tag || a.name) + '</h3><div class="ghq-note">' + esc(a.name) + (a.floor ? ' · ' + esc(fsName(a.floor)) : '') + '</div>' +
-      '<div class="ghq-note">One box per line: <b>Name | Type | Location | Fed from | Rating</b>. "Fed from" is the name of the box above it; for two sources separate with <b>;</b> (e.g. RM-03 (W) ; RM-04 (S)). Type: Source, Transformer, Riser, Tap-off, ATS, Panel, LDB, PDB … LDB / PDB boxes open a circuit schedule. A box named like this panel is shown in gold.</div>' +
-      '<div class="ghq-grid2" style="margin-top:4px"><button class="ghq-btn ghost" style="font-size:.72rem" onclick="GHQ.fsEx()">Insert example</button>' +
-      (others.length ? '<select class="cal-select" style="width:100%" onchange="GHQ.fsCopy(this.value)"><option value="">Copy from…</option>' + others.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc((x.tag ? x.tag + ' · ' : '') + x.name + (x.floor ? ' (' + x.floor + ')' : '')) + '</option>'; }).join('') + '</select>' : '<span></span>') + '</div>' +
-      '<textarea id="fs-text" class="ghq-input" rows="12" style="font-size:.72rem;white-space:pre" placeholder="HT PANEL | Source&#10;TR-16 | Transformer | | HT PANEL&#10;L06 ATS PANEL-1 | ATS | L06M09 | TR-16">' + esc(a.dg && a.dg.text || '') + '</textarea>' +
-      '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.fsEqSld(\'' + esc(id) + '\')">Cancel</button><button class="ghq-btn" onclick="GHQ.fsDgSave()">Save SLD</button></div>');
-  }
-  function fsEx() { var t = $('fs-text'), a = assets.items.filter(function (x) { return x.id === fsEditId; })[0]; if (t && (!t.value.trim() || confirm('Replace the text with the example?'))) t.value = fsExample(fsCode((a && a.floor) || fsFloor)); }
-  function fsCopy(src) {
-    var o = assets.items.filter(function (x) { return x.id === src; })[0], me = assets.items.filter(function (x) { return x.id === fsEditId; })[0]; if (!o || !o.dg || !$('fs-text')) return;
-    var A = o.floor ? fsCode(o.floor) : '', B = me && me.floor ? fsCode(me.floor) : '', t = o.dg.text;
-    if (A && B && A !== B) t = t.split(A).join(B);        // L06 … → L07 … (names, locations)
-    if ($('fs-text').value.trim() && !confirm('Replace the text with the SLD of ' + (o.tag || o.name) + '?')) return;
-    $('fs-text').value = t;
-  }
-  function fsDgSave() {
-    var id = fsEditId, text = (($('fs-text') || {}).value || '').split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x; }).join('\n'), nodes = fsParse(text);
-    var bad = []; nodes.forEach(function (n) { n.bad.forEach(function (b) { bad.push(n.name + ' ← ' + b); }); });
-    if (bad.length && !confirm('These "Fed from" names are not in the diagram:\n' + bad.slice(0, 6).join('\n') + '\n\nSave anyway?')) return;
-    if (LOCAL) {
-      assets.items.forEach(function (a) { if (a.id === id) { if (text) a.dg = { text: text, by: session.name, at: '' }; else delete a.dg; } });
-      LS.set('ghq_assets', assets); toast('✔ Saved (this device only)'); renderFs(); fsEqSld(id); return;
-    }
-    if (!navigator.onLine) { toast('Internet required'); return; }
-    api('asset_sld_save', { id: id, text: text }).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); toast('✔ SLD saved'); return pullAssets(); }).then(function () { renderFs(); fsEqSld(id); }).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
-  }
-  /* Admin: which equipment of this type stands on this floor */
-  function fsAssignForm() {
-    if (!fsAdmin()) { toast('Only Admin can do this'); return; }
-    var all = assets.items.filter(function (a) { return a.cat === fsDisc; }).sort(function (a, b) { return (a.floor === fsFloor ? 0 : 1) - (b.floor === fsFloor ? 0 : 1) || String(a.tag || a.name).localeCompare(String(b.tag || b.name), undefined, { numeric: true }); });
-    closeModal();
-    modal('<h3 class="ghq-h3">' + esc(fsName(fsFloor)) + ' · ' + esc(fsDisc) + '</h3><div class="ghq-note">Tick the equipment / panels that are on this floor (from Asset Master). One equipment can be on one floor only.</div>' +
-      '<input id="fs-q" class="ghq-input" placeholder="Search…" oninput="GHQ.fsFilter(this.value)">' +
-      '<div id="fs-list" style="max-height:320px;overflow:auto;border:1px solid rgba(212,175,55,.2);border-radius:8px;padding:4px 8px;margin-top:4px">' + (all.length ? all.map(function (a) {
-        return '<label class="fs-row" data-q="' + esc([a.tag, a.name, a.loc, a.floor].join(' ').toLowerCase()) + '" style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed rgba(212,175,55,.12);font-size:.76rem;color:#e2e8f0"><input type="checkbox" data-id="' + esc(a.id) + '" data-was="' + (a.floor === fsFloor ? 1 : 0) + '"' + (a.floor === fsFloor ? ' checked' : '') + ' style="margin-top:3px"><span>' + esc((a.tag ? a.tag + ' · ' : '') + a.name) + (a.loc ? '<span style="color:var(--text-muted)"> · ' + esc(a.loc) + '</span>' : '') + (a.floor && a.floor !== fsFloor ? '<span style="color:#fbbf24"> · now on ' + esc(a.floor) + ' (tick to move here)</span>' : '') + '</span></label>';
-      }).join('') : '<div class="ghq-note">No ' + esc(fsDisc) + ' equipment in Asset Master yet.</div>') + '</div>' +
-      '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" onclick="GHQ.fsAssignSave()">Save</button></div>');
-  }
-  function fsFilter(v) { v = String(v || '').toLowerCase(); Array.prototype.forEach.call(document.querySelectorAll('#fs-list .fs-row'), function (r) { r.style.display = !v || r.getAttribute('data-q').indexOf(v) >= 0 ? 'flex' : 'none'; }); }
-  function fsAssignSave() {
-    var assign = [], unassign = [];
-    Array.prototype.forEach.call(document.querySelectorAll('#fs-list input[type=checkbox]'), function (c) { var was = c.getAttribute('data-was') === '1', id = c.getAttribute('data-id'); if (c.checked && !was) assign.push(id); else if (!c.checked && was) unassign.push(id); });
-    if (!assign.length && !unassign.length) { closeModal(); return; }
-    if (LOCAL) {
-      assets.items.forEach(function (a) { if (assign.indexOf(a.id) >= 0) a.floor = fsFloor; if (unassign.indexOf(a.id) >= 0 && a.floor === fsFloor) delete a.floor; });
-      LS.set('ghq_assets', assets); closeModal(); renderFs(); toast('✔ Saved (this device only)'); return;
-    }
-    if (!navigator.onLine) { toast('Internet required'); return; }
-    api('fsld_save', { floor: fsFloor, assign: assign, unassign: unassign }).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); toast('✔ Saved'); closeModal(); return pullAssets(); }).then(renderFs).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
-  }
 
   window.GHQ = {
-    fsSel: fsSel, fsEqSld: fsEqSld, fsDgForm: fsDgForm, fsDgSave: fsDgSave, fsAssignForm: fsAssignForm, fsAssignSave: fsAssignSave, fsCopy: fsCopy, fsFilter: fsFilter, fsNode: fsNode, fsSchForm: fsSchForm, fsSchSave: fsSchSave, fsEx: fsEx, _fs: function () { return [!!$('screen-fsld'), !!$('menu-fsld')]; },
+    fsSel: fsSel, fsEqSld: fsEqSld, fsAddForm: fsAddForm, fsAddSave: fsAddSave, fsNamesChg: fsNamesChg, fsPickSld: fsPickSld, fsEqForm: fsEqForm, fsEqSave: fsEqSave, fsEqDel: fsEqDel, fsSldForm: fsSldForm, fsSldSave: fsSldSave, fsBack: fsBack, fsCopy: fsCopy, fsNode: fsNode, fsSchForm: fsSchForm, fsSchSave: fsSchSave, fsEx: fsEx, _fs: function () { return [!!$('screen-fsld'), !!$('menu-fsld')]; },
     pptReport: pptReport, ppmExcel: ppmExcel, rcRun: rcRun, rcMon: function (v) { if (/^\d{4}-\d{2}$/.test(v)) { RC_MON = v; renderRc(); } }, rcDay: function (v) { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { RC_DAY = v; var l = $('rc-wk-lbl'); if (l) l.textContent = 'Week: ' + weekRange(v).label; } }, rcRefresh: function () { toast('Refreshing…'); rcPull().then(renderRc); }, repDl: repDl, ppmPdf: ppmPdf, _rc: function () { return [rcIsAdmin(), !!$('screen-rc'), !!$('menu-rc')]; },
     weeklyPackage: weeklyPackage, wkLabel: function (v) { var el = $('wk-lbl'); if (el && /^\d{4}-\d{2}-\d{2}$/.test(v)) el.textContent = 'Week: ' + weekRange(v).label; },
     nmaeycHlp: nmaeycHlp, _nmData: function (e, w, b, evs) { [[elecData, e], [waterData, w], [btuData, b]].forEach(function (x) { Object.keys(x[0]).forEach(function (k) { delete x[0][k]; }); Object.keys(x[1]).forEach(function (k) { x[0][k] = x[1][k]; }); }); evs.forEach(function (v) { events.push(v); }); },
