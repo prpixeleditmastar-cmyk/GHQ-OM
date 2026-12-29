@@ -3870,7 +3870,7 @@
           if (!x.ok) throw new Error(x.error || 'error');
           (x.files || []).forEach(function (f) {
             if (!f.b64 || !f.name) { bad++; return; }
-            var nm = (f.k ? f.k + '/' : '') + f.name; while (used[nm]) nm = nm.replace(/(\.pdf)?$/, '_2$1'); used[nm] = 1;
+            var nm = (f.k ? f.k + '_' + mon + '/' : '') + f.name; while (used[nm]) nm = nm.replace(/(\.pdf)?$/, '_2$1'); used[nm] = 1;
             var b = b64u8(f.b64); ents.push({ name: nm, method: 0, crc: crc32b(b), csize: b.length, usize: b.length, raw: b });
           });
         }).then(step);
@@ -4160,8 +4160,8 @@
       '<div class="sub-section-box"><div class="sub-section-header"><i class="fa-solid fa-file-excel"></i> Excel files</div><div class="ghq-grid2">' + pptBtn + rcItems().map(btn).join('') + '</div></div>' +
       '<div class="sub-section-box"><div class="sub-section-header"><i class="fa-solid fa-box-archive"></i> Weekly package (Sunday – Saturday)</div><div class="ghq-grid2" style="align-items:end"><div><label class="ghq-lbl">Any date in the week</label><input type="date" id="rc-wk" class="ghq-input" value="' + esc(RC_DAY) + '" onchange="GHQ.rcDay(this.value)"></div>' +
       '<button class="ghq-btn" id="rc-wk-btn" onclick="GHQ.rcRun(\'week\')"><i class="fa-solid fa-box-archive"></i> Make weekly ZIP</button></div><button class="ghq-btn" style="margin-top:8px;width:100%" onclick="GHQ.rcRun(\'wppt\')"><i class="fa-solid fa-file-powerpoint"></i> Weekly report · PowerPoint</button><div class="ghq-note" id="rc-wk-lbl">Week: ' + esc(weekRange(RC_DAY).label) + '</div></div>';
-    h += '<div class="sub-section-box"><div class="sub-section-header"><i class="fa-solid fa-file-zipper"></i> Month PDF ZIP · ' + esc(RC_MON) + '</div><div class="ghq-note">All approved checklists of the month above in one ZIP: PPM checklists, Daily Log, inspection tour and DG load trials. Handover &amp; Takeover PDFs have their own ZIP.</div>' +
-      '<button class="ghq-btn" id="rc-clzip" style="width:100%" onclick="GHQ.rcRun(\'clzip\')"><i class="fa-solid fa-file-zipper"></i> All checklists · ZIP</button><button class="ghq-btn" id="rc-hozip" style="margin-top:6px;width:100%" onclick="GHQ.rcRun(\'hozip\')"><i class="fa-solid fa-file-zipper"></i> Handover &amp; Takeover · ZIP</button></div>';
+    h += '<div class="sub-section-box"><div class="sub-section-header"><i class="fa-solid fa-file-zipper"></i> Month PDF · ' + esc(RC_MON) + '</div><div class="ghq-note">Each one downloads as its own ZIP (its own folder) with the approved PDFs of the month above.</div>' +
+      [['ppm', 'PPM checklists'], ['dl', 'Daily Log checklists'], ['it', 'Inspection tour'], ['dg', 'DG load trials'], ['ho', 'Handover & Takeover']].map(function (x) { return '<button class="ghq-btn" id="rc-zip_' + x[0] + '" style="margin-top:6px;width:100%" onclick="GHQ.rcRun(\'zip_' + x[0] + '\')"><i class="fa-solid fa-file-zipper"></i> ' + esc(x[1]) + ' · ZIP</button>'; }).join('') + '</div>';
     var done = repItems.filter(function (r) { return r.status === 'Approved'; });
     h += '<div class="section-title"><span>Approved WSR / MMR</span><span style="color:var(--cyan)">' + done.length + '</span></div>' +
       (done.length ? done.map(function (r) {
@@ -4184,8 +4184,7 @@
     if (key === 'week') { weeklyPackage($('rc-wk') && $('rc-wk').value, $('rc-wk-btn')); return; }
     var mon = ($('rc-month') || {}).value || RC_MON;
     if (!/^\d{4}-\d{2}$/.test(mon)) { toast('Select a month'); return; }
-    if (key === 'clzip') { packZip(mon, 'cl', 'GHQ_Checklists_' + mon + '.zip', $('rc-clzip')); return; }
-    if (key === 'hozip') { packZip(mon, 'ho', 'GHQ_Handover_Takeover_' + mon + '.zip', $('rc-hozip')); return; }
+    if (/^zip_/.test(key)) { var zk = key.slice(4); packZip(mon, zk, 'GHQ_' + { ppm: 'PPM_Checklists', dl: 'Daily_Log', it: 'Inspection_Tour', dg: 'DG_Load_Trial', ho: 'Handover_Takeover' }[zk] + '_' + mon + '.zip', $('rc-' + key)); return; }
     var y = +mon.slice(0, 4), mo = +mon.slice(5, 7) - 1;
     var amcIn = $('amc-month'), tmpA = null, amcOld = amcIn ? amcIn.value : '', repIn = $('rep-month'), tmpR = null, repOld = repIn ? repIn.value : '';
     if (rcBusy) { rcBusy.t = clearTimeout(rcBusy.t); }
