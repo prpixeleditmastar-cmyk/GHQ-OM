@@ -3789,9 +3789,14 @@
   function hoMenu() {
     Array.prototype.forEach.call(document.querySelectorAll('.menu-item'), function (el) {
       if (!/Fire\s*&(amp;)?\s*Life Safety|Handover/i.test(el.textContent)) return;
-      var sp = el.querySelector('span'); if (sp) sp.textContent = 'Handover & Takeover';
+      var sp = el.querySelector('span:not(.ho-ico)'); if (sp) sp.textContent = 'Handover & Takeover';
+      var ic = el.querySelector('i'); if (ic && !el.querySelector('.ho-ico')) ic.outerHTML = hoIcon();
       el.setAttribute('onclick', "openModule('screen-ho')"); el.style.display = hoOn || canAdmin() ? '' : 'none';
     });
+  }
+  function hoIcon(sz) {                                // a book with a pen
+    sz = sz || 1.05;
+    return '<span class="ho-ico" style="position:relative;display:inline-block;width:22px;flex:0 0 22px;text-align:center"><i class="fa-solid fa-book" style="font-size:' + sz + 'rem;width:auto;color:var(--gold-primary)"></i><i class="fa-solid fa-pen" style="position:absolute;right:-3px;bottom:-5px;font-size:' + (sz * .62) + 'rem;width:auto;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000"></i></span>';
   }
   function hoPull() {
     if (LOCAL || !session) return Promise.resolve();
@@ -3808,7 +3813,7 @@
   function injectHo() {
     if ($('screen-ho')) return;
     var anchor = $('screen-bd') || $('screen-ptw') || $('screen-dlog') || $('screen-readings'); if (!anchor) return;
-    anchor.insertAdjacentHTML('afterend', '<section class="screen-view" id="screen-ho"><div class="op-screen-header"><button class="op-back-btn" onclick="openModule(\'screen-dashboard\')"><i class="fa-solid fa-arrow-left"></i> Dashboard</button><div class="op-title-area" style="text-align:right"><h2>Handover &amp; Takeover</h2><p>Shift to shift</p></div></div><div id="ho-body" style="padding:0 0 80px"></div></section>');
+    anchor.insertAdjacentHTML('afterend', '<section class="screen-view" id="screen-ho"><div class="op-screen-header"><button class="op-back-btn" onclick="openModule(\'screen-dashboard\')"><i class="fa-solid fa-arrow-left"></i> Dashboard</button><div class="op-title-area" style="text-align:right"><h2>' + hoIcon(1) + ' Handover &amp; Takeover</h2><p>Shift to shift</p></div></div><div id="ho-body" style="padding:0 0 80px"></div></section>');
     hoMenu();
   }
   function hoCard(x) {
@@ -3816,12 +3821,16 @@
     return '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">' + esc(x.shift) + ' → ' + esc(x.to) + '</span><span style="font-size:.72rem;color:' + (taken ? '#34d399' : '#fbbf24') + '">' + (taken ? '✔ Taken over' : '⏳ Waiting for ' + esc(x.to) + ' shift') + '</span></div>' +
       '<div class="op-item-desc">' + esc(fmtDate(x.date, x.date)) + ' · Written by ' + esc(x.by) + (x.aby ? ' · Taken over by ' + esc(x.aby) : '') + '</div>' +
       '<div class="op-item-desc" style="font-size:.74rem;white-space:pre-wrap;max-height:3.6em;overflow:hidden">' + esc(x.done) + '</div>' +
-      '<div class="op-item-foot"><span></span><span>' + (!taken && mine && x.by === (session && session.name) ? '<button class="btn-gold-outline" onclick="GHQ.hoForm(\'' + esc(x.shift) + '\',\'' + esc(x.date) + '\')">Edit</button> ' : '') + '<button class="btn-gold-solid" onclick="GHQ.hoView(\'' + esc(x.id) + '\')">' + (can ? 'Read &amp; take over' : 'View') + '</button></span></div></div>';
+      '<div class="op-item-foot"><span></span><span>' + (!taken && mine && x.by === (session && session.name) ? '<button class="btn-gold-outline" onclick="GHQ.hoForm(\'' + esc(x.shift) + '\',\'' + esc(x.date) + '\')">Edit</button> ' : '') + (taken && hoAdmin() ? '<button class="btn-gold-outline" onclick="GHQ.hoPdf(\'' + esc(x.id) + '\')"><i class="fa-solid fa-file-pdf"></i> PDF</button> ' : '') + '<button class="btn-gold-solid" onclick="GHQ.hoView(\'' + esc(x.id) + '\')">' + (can ? 'Read &amp; take over' : 'View') + '</button></span></div></div>';
   }
   function renderHo() {
     var el = $('ho-body'); if (!el) return;
     var h = '';
     if (canAdmin()) h += '<div class="op-item-card" style="padding:8px 12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:.8rem">Handover &amp; Takeover is <b style="color:' + (hoOn ? '#34d399' : '#f87171') + '">' + (hoOn ? 'ON' : 'OFF') + '</b> for everyone</span><button class="btn-gold-solid" onclick="GHQ.hoToggle()">Switch ' + (hoOn ? 'OFF' : 'ON') + '</button></div></div>';
+    if (hoAdmin()) {
+      var pm = new Date(); pm = new Date(pm.getFullYear(), pm.getMonth() - 1, 1);
+      h += '<div class="op-item-card" style="padding:8px 12px"><div class="sub-section-header" style="margin:0 0 6px"><i class="fa-solid fa-file-zipper"></i> Month ZIP (PDF of every handover) · Admin</div><div class="ghq-grid2" style="align-items:end"><input type="month" id="ho-zmon" class="ghq-input" value="' + pm.getFullYear() + '-' + p2(pm.getMonth() + 1) + '"><button class="ghq-btn" id="ho-zbtn" onclick="GHQ.hoZip()"><i class="fa-solid fa-download"></i> Download ZIP</button></div></div>';
+    }
     if (!hoOn) { el.innerHTML = h + '<div class="ghq-note">Handover &amp; Takeover is not switched on yet. Admin / RIL can switch it on.</div>'; return; }
     var cs = curShift(), mineNow = hoCache.filter(function (x) { return x.date === cs.date && x.shift === cs.k; })[0];
     h += '<button class="ghq-btn" style="margin:8px 0" onclick="GHQ.hoForm(\'' + cs.k + '\',\'' + cs.date + '\')">' + (mineNow ? 'Edit' : 'Write') + ' handover — ' + cs.k + ' shift → ' + HO_NEXT[cs.k] + '</button>';
@@ -3831,6 +3840,45 @@
     h += '<div class="section-title"><span>Taken over</span><span>' + done.length + '</span></div>' + (done.length ? done.map(hoCard).join('') : '<div class="ghq-note">Nothing yet.</div>');
     el.innerHTML = h;
   }
+  function hoAdmin() { return !!session && session.role === 'admin'; }
+  function b64u8(b64) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k); return u; }
+  function hoPdf(id) {
+    if (!hoAdmin()) { toast('Only Admin can download the handover PDF'); return; }
+    if (!navigator.onLine) { toast('Internet required'); return; }
+    toast('Preparing PDF…');
+    api('ho_pdf_file', { id: id }).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); return saveBytes(r.name || 'Handover.pdf', 'application/pdf', b64u8(r.b64)); }).catch(function (e) { toast(String(e && e.message) === 'Failed to fetch' ? 'Internet required' : 'Could not download: ' + (e && e.message || e)); });
+  }
+  /* ZIP of the PDFs of one month: only = 'ho' (handovers) | 'cl' (checklists) | '' (both) */
+  function packZip(mon, only, fname, btn) {
+    if (!hoAdmin()) { toast('Only Admin can download this'); return; }
+    if (!/^\d{4}-\d{2}$/.test(mon || '')) { toast('Select a month'); return; }
+    if (!navigator.onLine) { toast('Internet required'); return; }
+    var old = btn ? btn.innerHTML : '', set = function (t) { if (btn) { btn.disabled = !!t; btn.innerHTML = t || old; } };
+    set('Preparing…'); toast('Preparing ZIP… keep the app open');
+    api('pack_list', { month: mon, only: only }).then(function (r) {
+      if (!r.ok) throw new Error(r.error || 'error');
+      var items = r.items || [], ents = [], used = {}, enc = new TextEncoder(), bad = 0, i = 0;
+      if (!items.length) { set(''); toast('Nothing to download for ' + mon + (r.missing ? ' (' + r.missing + ' without PDF)' : '')); return; }
+      var step = function () {
+        if (i >= items.length) {
+          set('');
+          if (!ents.length) { toast('No files could be read'); return; }
+          return saveBytes(fname, 'application/zip', zipWrite(ents)).then(function () { toast('✔ ' + ents.length + ' PDF in the ZIP' + (bad ? ' · ' + bad + ' failed' : '') + (r.missing ? ' · ' + r.missing + ' checklist(s) have no PDF yet' : '')); });
+        }
+        var chunk = items.slice(i, i + 5); i += 5; set('Preparing ' + Math.min(i, items.length) + '/' + items.length + '…');
+        return api('pack_files', { items: chunk }).then(function (x) {
+          if (!x.ok) throw new Error(x.error || 'error');
+          (x.files || []).forEach(function (f) {
+            if (!f.b64 || !f.name) { bad++; return; }
+            var nm = (f.k ? f.k + '/' : '') + f.name; while (used[nm]) nm = nm.replace(/(\.pdf)?$/, '_2$1'); used[nm] = 1;
+            var b = b64u8(f.b64); ents.push({ name: nm, method: 0, crc: crc32b(b), csize: b.length, usize: b.length, raw: b });
+          });
+        }).then(step);
+      };
+      return step();
+    }).catch(function (e) { set(''); toast(String(e && e.message) === 'Failed to fetch' ? 'Internet required' : 'Error: ' + (e && e.message || e)); });
+  }
+  function hoZip() { var m = ($('ho-zmon') || {}).value; packZip(m, 'ho', 'GHQ_Handover_Takeover_' + m + '.zip', $('ho-zbtn')); }
   function hoToggle() {
     if (!navigator.onLine) { toast('Internet required'); return; }
     api('ho_cfg_set', { on: !hoOn }).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); hoOn = !!r.on; LS.set('ghq_ho_on', hoOn); toast('Handover & Takeover is now ' + (hoOn ? 'ON' : 'OFF')); hoMenu(); renderHo(); return hoPull(); }).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
@@ -3862,7 +3910,7 @@
         '<div class="sub-section-header">Work done</div><div style="font-size:.82rem;white-space:pre-wrap;color:#e2e8f0">' + esc(r.done) + '</div>' +
         (r.pend ? '<div class="sub-section-header" style="margin-top:8px">Pending / instructions</div><div style="font-size:.82rem;white-space:pre-wrap;color:#e2e8f0">' + esc(r.pend) + '</div>' : '') + (r.rem ? '<div class="ghq-note">' + esc(r.rem) + '</div>' : '') +
         '<div class="ghq-note" style="margin-top:8px">✔ Handed over by <b>' + esc(r.by) + '</b> · ' + esc(r.at) + img(r.sig) + '</div>';
-      if (taken) h += '<div class="ghq-note">✔ Taken over by <b>' + esc(r.aby) + '</b> · ' + esc(r.aat) + (r.arem ? '<br>' + esc(r.arem) : '') + img(r.asig) + '</div><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Close</button>';
+      if (taken) h += '<div class="ghq-note">✔ Taken over by <b>' + esc(r.aby) + '</b> · ' + esc(r.aat) + (r.arem ? '<br>' + esc(r.arem) : '') + img(r.asig) + '</div>' + (hoAdmin() ? '<button class="ghq-btn" style="margin-bottom:6px;width:100%" onclick="GHQ.hoPdf(\'' + esc(id) + '\')"><i class="fa-solid fa-file-pdf"></i> Download PDF</button>' : '') + '<button class="ghq-btn ghost" onclick="GHQ.closeModal()">Close</button>';
       else if (!mine || canAdmin()) h += '<label class="ghq-lbl" style="margin-top:8px">Remarks (optional)</label><input id="ho-arem" class="ghq-input" maxlength="500">' + sigPad('sig-hoa') + '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Close</button><button class="ghq-btn" onclick="GHQ.hoAck(\'' + esc(id) + '\')">I have read — Sign &amp; take over</button></div>';
       else h += '<div class="ghq-note">Waiting for the ' + esc(r.to) + ' shift to read and sign.</div><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Close</button>';
       modal(h);
@@ -4112,6 +4160,8 @@
       '<div class="sub-section-box"><div class="sub-section-header"><i class="fa-solid fa-file-excel"></i> Excel files</div><div class="ghq-grid2">' + pptBtn + rcItems().map(btn).join('') + '</div></div>' +
       '<div class="sub-section-box"><div class="sub-section-header"><i class="fa-solid fa-box-archive"></i> Weekly package (Sunday – Saturday)</div><div class="ghq-grid2" style="align-items:end"><div><label class="ghq-lbl">Any date in the week</label><input type="date" id="rc-wk" class="ghq-input" value="' + esc(RC_DAY) + '" onchange="GHQ.rcDay(this.value)"></div>' +
       '<button class="ghq-btn" id="rc-wk-btn" onclick="GHQ.rcRun(\'week\')"><i class="fa-solid fa-box-archive"></i> Make weekly ZIP</button></div><button class="ghq-btn" style="margin-top:8px;width:100%" onclick="GHQ.rcRun(\'wppt\')"><i class="fa-solid fa-file-powerpoint"></i> Weekly report · PowerPoint</button><div class="ghq-note" id="rc-wk-lbl">Week: ' + esc(weekRange(RC_DAY).label) + '</div></div>';
+    h += '<div class="sub-section-box"><div class="sub-section-header"><i class="fa-solid fa-file-zipper"></i> Month PDF ZIP · ' + esc(RC_MON) + '</div><div class="ghq-note">All approved checklists of the month above in one ZIP: PPM checklists, Daily Log, inspection tour and DG load trials. Handover &amp; Takeover PDFs have their own ZIP.</div>' +
+      '<button class="ghq-btn" id="rc-clzip" style="width:100%" onclick="GHQ.rcRun(\'clzip\')"><i class="fa-solid fa-file-zipper"></i> All checklists · ZIP</button><button class="ghq-btn" id="rc-hozip" style="margin-top:6px;width:100%" onclick="GHQ.rcRun(\'hozip\')"><i class="fa-solid fa-file-zipper"></i> Handover &amp; Takeover · ZIP</button></div>';
     var done = repItems.filter(function (r) { return r.status === 'Approved'; });
     h += '<div class="section-title"><span>Approved WSR / MMR</span><span style="color:var(--cyan)">' + done.length + '</span></div>' +
       (done.length ? done.map(function (r) {
@@ -4134,6 +4184,8 @@
     if (key === 'week') { weeklyPackage($('rc-wk') && $('rc-wk').value, $('rc-wk-btn')); return; }
     var mon = ($('rc-month') || {}).value || RC_MON;
     if (!/^\d{4}-\d{2}$/.test(mon)) { toast('Select a month'); return; }
+    if (key === 'clzip') { packZip(mon, 'cl', 'GHQ_Checklists_' + mon + '.zip', $('rc-clzip')); return; }
+    if (key === 'hozip') { packZip(mon, 'ho', 'GHQ_Handover_Takeover_' + mon + '.zip', $('rc-hozip')); return; }
     var y = +mon.slice(0, 4), mo = +mon.slice(5, 7) - 1;
     var amcIn = $('amc-month'), tmpA = null, amcOld = amcIn ? amcIn.value : '', repIn = $('rep-month'), tmpR = null, repOld = repIn ? repIn.value : '';
     if (rcBusy) { rcBusy.t = clearTimeout(rcBusy.t); }
@@ -4625,7 +4677,7 @@
     nmaeycHlp: nmaeycHlp, _nmData: function (e, w, b, evs) { [[elecData, e], [waterData, w], [btuData, b]].forEach(function (x) { Object.keys(x[0]).forEach(function (k) { delete x[0][k]; }); Object.keys(x[1]).forEach(function (k) { x[0][k] = x[1][k]; }); }); evs.forEach(function (v) { events.push(v); }); },
     opsSet: opsSet, mwDept: mwDept,
     aprRefresh: aprRefresh,
-    hoToggle: hoToggle, hoForm: hoForm, hoSave: hoSave, hoView: hoView, hoAck: hoAck,
+    hoToggle: hoToggle, hoPdf: hoPdf, hoZip: hoZip, hoForm: hoForm, hoSave: hoSave, hoView: hoView, hoAck: hoAck,
     _late: function () { paintLateDash(); lateScan(); paintHoDash(); }, _pend: function () { try { return [canAdmin(), pendAll(), lateList().length, !!$('bd-dash')]; } catch (e) { return String(e); } }, ppmReport: ppmReport, dlRelease: dlRelease, apNote: apNote, apNoteSave: apNoteSave,
     saveReading: saveReading, login: login, logout: logout, syncNow: function () { lastErr = ''; sync().then(function () { toast(lastErr ? 'Sync error: ' + lastErr : feedersInfo.err ? 'Feeders list not loaded: ' + feedersInfo.err : '✔ Synced' + (feedersInfo.n ? ' · ' + feedersInfo.n + ' feeders' : '')); var b = $('bk-status'); if (b) renderBackup(); }); },
     monthlyReport: monthlyReport, addFeeders: addFeeders, checkServer: checkServer, renderEntries: renderEntries, saveUser: saveUser, editUser: editUser, removeUser: removeUser,
