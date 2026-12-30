@@ -3785,7 +3785,22 @@
     for (var i = 0; i < o.length; i++) { var st = shiftNow(o[i]); if (st.open) return { k: o[i].k, date: st.date }; }
     return { k: 'Morning', date: ymdOf(new Date()) };
   }
-  var HO_NEXT = { Morning: 'Second', Second: 'Night', Night: 'Morning' };
+  var HO_NEXT = { Morning: 'General', General: 'A1', A1: 'Second', Second: 'Night', Night: 'Morning' };
+  var HO_SHIFTS = [                                    // handover shifts (Daily Log keeps its own 3 shifts)
+    { k: 'Morning', s: '07:00', e: '16:00' }, { k: 'General', s: '09:00', e: '18:00' }, { k: 'A1', s: '11:00', e: '20:00' },
+    { k: 'Second', s: '14:00', e: '23:00' }, { k: 'Night', s: '22:30', e: '07:30' }
+  ];
+  var HO_EXTRA = 30;                                   // a handover can be written until 30 min after the shift ends
+  var hoTab = 'Staff';                                 // 'Staff' | 'Supervisor'
+  function hoSupOk() { return !!session && (isSupervisor() || ['engineer', 'pm', 'apm', 'ril', 'admin'].indexOf(session.role) >= 0); }   // may see the Supervisor handover
+  function hoEnd(sh) { var e = (hm(sh.e) + HO_EXTRA) % 1440; return p2(Math.floor(e / 60)) + ':' + p2(e % 60); }
+  function hoOpenShifts() {                            // every shift whose handover window (shift time + 30 min) is open right now
+    var out = [];
+    HO_SHIFTS.forEach(function (z) { var st = shiftNow({ k: z.k, s: z.s, e: hoEnd(z) }); if (st.open) out.push({ k: z.k, date: st.date, s: z.s, e: hoEnd(z), se: z.e }); });
+    return out;
+  }
+  function hoIsOpen(shift, date) { return hoOpenShifts().some(function (o) { return o.k === shift && o.date === date; }); }
+  function hoVisible(x) { return (x.kind || 'Staff') !== 'Supervisor' || hoSupOk(); }
   function hoMenu() {
     Array.prototype.forEach.call(document.querySelectorAll('.menu-item'), function (el) {
       if (!/Fire\s*&(amp;)?\s*Life Safety|Handover/i.test(el.textContent)) return;
@@ -3802,7 +3817,7 @@
     if (LOCAL || !session) return Promise.resolve();
     return api('ho_list').then(function (r) {
       if (!r || !r.ok) return;
-      hoOn = !!r.on; hoCache = r.list || []; LS.set('ghq_ho_on', hoOn); LS.set('ghq_ho', hoCache);
+      hoOn = !!r.on; hoCache = (r.list || []).filter(hoVisible); LS.set('ghq_ho_on', hoOn); LS.set('ghq_ho', hoCache);
       var seen = LS.get('ghq_ho_seen', null), first = seen === null; seen = seen || {}, n = 0;
       hoCache.forEach(function (x) { if (x.status === 'Handed over' && x.by !== session.name && !seen[x.id]) { seen[x.id] = 1; if (!first) n++; } });
       LS.set('ghq_ho_seen', seen);
@@ -3818,10 +3833,10 @@
   }
   function hoCard(x) {
     var taken = x.status === 'Taken over', mine = session && x.by === session.name, can = !taken && !mine || (!taken && canAdmin());
-    return '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">' + esc(x.shift) + ' → ' + esc(x.to) + '</span><span style="font-size:.72rem;color:' + (taken ? '#34d399' : '#fbbf24') + '">' + (taken ? '✔ Taken over' : '⏳ Waiting for ' + esc(x.to) + ' shift') + '</span></div>' +
+    return '<div class="op-item-card"><div class="op-item-top"><span class="tag-badge tag-pm">' + ((x.kind || 'Staff') === 'Supervisor' ? 'SUP · ' : '') + esc(x.shift) + ' → ' + esc(x.to) + '</span><span style="font-size:.72rem;color:' + (taken ? '#34d399' : '#fbbf24') + '">' + (taken ? '✔ Taken over' : '⏳ Waiting for ' + esc(x.to) + ' shift') + '</span></div>' +
       '<div class="op-item-desc">' + esc(fmtDate(x.date, x.date)) + ' · Written by ' + esc(x.by) + (x.aby ? ' · Taken over by ' + esc(x.aby) : '') + '</div>' +
       '<div class="op-item-desc" style="font-size:.74rem;white-space:pre-wrap;max-height:3.6em;overflow:hidden">' + esc(x.done) + '</div>' +
-      '<div class="op-item-foot"><span></span><span>' + (!taken && mine && x.by === (session && session.name) ? '<button class="btn-gold-outline" onclick="GHQ.hoForm(\'' + esc(x.shift) + '\',\'' + esc(x.date) + '\')">Edit</button> ' : '') + (taken && hoAdmin() ? '<button class="btn-gold-outline" onclick="GHQ.hoPdf(\'' + esc(x.id) + '\')"><i class="fa-solid fa-file-pdf"></i> PDF</button> ' : '') + '<button class="btn-gold-solid" onclick="GHQ.hoView(\'' + esc(x.id) + '\')">' + (can ? 'Read &amp; take over' : 'View') + '</button></span></div></div>';
+      '<div class="op-item-foot"><span></span><span>' + (!taken && mine && x.by === (session && session.name) && hoIsOpen(x.shift, x.date) ? '<button class="btn-gold-outline" onclick="GHQ.hoForm(\'' + esc(x.shift) + '\',\'' + esc(x.date) + '\',\'' + esc(x.kind || 'Staff') + '\')">Edit</button> ' : '') + (taken && hoAdmin() ? '<button class="btn-gold-outline" onclick="GHQ.hoPdf(\'' + esc(x.id) + '\')"><i class="fa-solid fa-file-pdf"></i> PDF</button> ' : '') + '<button class="btn-gold-solid" onclick="GHQ.hoView(\'' + esc(x.id) + '\')">' + (can ? 'Read &amp; take over' : 'View') + '</button></span></div></div>';
   }
   function renderHo() {
     var el = $('ho-body'); if (!el) return;
@@ -3832,11 +3847,17 @@
       h += '<div class="op-item-card" style="padding:8px 12px"><div class="sub-section-header" style="margin:0 0 6px"><i class="fa-solid fa-file-zipper"></i> Month ZIP (PDF of every handover) · Admin</div><div class="ghq-grid2" style="align-items:end"><input type="month" id="ho-zmon" class="ghq-input" value="' + pm.getFullYear() + '-' + p2(pm.getMonth() + 1) + '"><button class="ghq-btn" id="ho-zbtn" onclick="GHQ.hoZip()"><i class="fa-solid fa-download"></i> Download ZIP</button></div></div>';
     }
     if (!hoOn) { el.innerHTML = h + '<div class="ghq-note">Handover &amp; Takeover is not switched on yet. Admin / RIL can switch it on.</div>'; return; }
-    var cs = curShift(), mineNow = hoCache.filter(function (x) { return x.date === cs.date && x.shift === cs.k; })[0];
-    h += '<button class="ghq-btn" style="margin:8px 0" onclick="GHQ.hoForm(\'' + cs.k + '\',\'' + cs.date + '\')">' + (mineNow ? 'Edit' : 'Write') + ' handover — ' + cs.k + ' shift → ' + HO_NEXT[cs.k] + '</button>';
-    var wait = hoCache.filter(function (x) { return x.status !== 'Taken over'; });
+    if (hoSupOk()) h += '<div style="display:flex;gap:6px;margin:8px 0"><button class="' + (hoTab === 'Staff' ? 'btn-gold-solid' : 'btn-gold-outline') + '" style="flex:1" onclick="GHQ.hoSetTab(\'Staff\')">Staff handover</button><button class="' + (hoTab === 'Supervisor' ? 'btn-gold-solid' : 'btn-gold-outline') + '" style="flex:1" onclick="GHQ.hoSetTab(\'Supervisor\')">Supervisor handover</button></div>';
+    else hoTab = 'Staff';
+    var kind = hoTab, list = hoCache.filter(function (x) { return (x.kind || 'Staff') === kind && hoVisible(x); });
+    if (kind === 'Supervisor') h += '<div class="ghq-note">Supervisor handover is visible only to Supervisor, Engineer, PM / APM, RIL and Admin.</div>';
+    var ops = hoOpenShifts();
+    if (!ops.length) h += '<div class="ghq-note" style="margin:8px 0">No handover window is open now. A handover can be written from the shift start until 30 minutes after it ends: ' + HO_SHIFTS.map(function (z) { return z.k + ' ' + z.s + '–' + hoEnd(z); }).join(' · ') + '.</div>';
+    ops.forEach(function (cs) { var mineNow = list.filter(function (x) { return x.date === cs.date && x.shift === cs.k; })[0];
+      h += '<button class="ghq-btn" style="margin:8px 0 0" onclick="GHQ.hoForm(\'' + cs.k + '\',\'' + cs.date + '\',\'' + kind + '\')">' + (mineNow ? 'Edit' : 'Write') + ' ' + (kind === 'Supervisor' ? 'supervisor ' : '') + 'handover — ' + cs.k + ' shift → ' + HO_NEXT[cs.k] + '</button><div class="ghq-note" style="margin:2px 0 8px">Open until ' + cs.e + ' (shift ' + cs.s + '–' + cs.se + ' + 30 min)</div>'; });
+    var wait = list.filter(function (x) { return x.status !== 'Taken over'; });
     if (wait.length) h += '<div class="section-title"><span style="color:#fbbf24">Waiting for take-over</span><span>' + wait.length + '</span></div>' + wait.map(hoCard).join('');
-    var done = hoCache.filter(function (x) { return x.status === 'Taken over'; }).slice(0, 30);
+    var done = list.filter(function (x) { return x.status === 'Taken over'; }).slice(0, 30);
     h += '<div class="section-title"><span>Taken over</span><span>' + done.length + '</span></div>' + (done.length ? done.map(hoCard).join('') : '<div class="ghq-note">Nothing yet.</div>');
     el.innerHTML = h;
   }
@@ -3879,26 +3900,29 @@
     }).catch(function (e) { set(''); toast(String(e && e.message) === 'Failed to fetch' ? 'Internet required' : 'Error: ' + (e && e.message || e)); });
   }
   function hoZip() { var m = ($('ho-zmon') || {}).value; packZip(m, 'ho', 'GHQ_Handover_Takeover_' + m + '.zip', $('ho-zbtn')); }
+  function hoSetTab(k) { hoTab = k === 'Supervisor' && hoSupOk() ? 'Supervisor' : 'Staff'; renderHo(); }
   function hoToggle() {
     if (!navigator.onLine) { toast('Internet required'); return; }
     api('ho_cfg_set', { on: !hoOn }).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); hoOn = !!r.on; LS.set('ghq_ho_on', hoOn); toast('Handover & Takeover is now ' + (hoOn ? 'ON' : 'OFF')); hoMenu(); renderHo(); return hoPull(); }).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
   }
-  function hoForm(shift, date) {
-    var ex = hoCache.filter(function (x) { return x.date === date && x.shift === shift; })[0] || {};
+  function hoForm(shift, date, kind) {
+    kind = kind === 'Supervisor' ? 'Supervisor' : 'Staff';
+    if (!hoIsOpen(shift, date)) { toast('Outside ' + shift + ' shift time (+30 min) — handover cannot be written now'); return; }
+    var ex = hoCache.filter(function (x) { return x.date === date && x.shift === shift && (x.kind || 'Staff') === kind; })[0] || {};
     if (ex.status === 'Taken over') { toast('Already taken over'); return; }
-    modal('<h3 class="ghq-h3">Handover — ' + esc(shift) + ' → ' + esc(HO_NEXT[shift]) + '</h3><div class="ghq-note">' + esc(fmtDate(date, date)) + ' · ' + esc(session ? session.name : '') + '</div>' +
+    modal('<h3 class="ghq-h3">' + (kind === 'Supervisor' ? 'Supervisor handover' : 'Handover') + ' — ' + esc(shift) + ' → ' + esc(HO_NEXT[shift]) + '</h3><div class="ghq-note">' + esc(fmtDate(date, date)) + ' · ' + esc(session ? session.name : '') + '</div>' +
       '<label class="ghq-lbl">Work done in this shift *</label><textarea id="ho-done" class="ghq-input" rows="5" maxlength="3000">' + esc(ex.done || '') + '</textarea>' +
       '<label class="ghq-lbl">Pending work / instructions for next shift</label><textarea id="ho-pend" class="ghq-input" rows="4" maxlength="3000">' + esc(ex.pend || '') + '</textarea>' +
       '<label class="ghq-lbl">Remarks</label><input id="ho-rem" class="ghq-input" maxlength="500" value="' + esc(ex.rem || '') + '">' + sigPad('sig-ho') +
-      '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" onclick="GHQ.hoSave(\'' + esc(shift) + '\',\'' + esc(date) + '\')">Sign &amp; hand over</button></div>');
+      '<div class="ghq-grid2" style="margin-top:10px"><button class="ghq-btn ghost" onclick="GHQ.closeModal()">Cancel</button><button class="ghq-btn" onclick="GHQ.hoSave(\'' + esc(shift) + '\',\'' + esc(date) + '\',\'' + kind + '\')">Sign &amp; hand over</button></div>');
   }
-  function hoSave(shift, date) {
+  function hoSave(shift, date, kind) {
     var g = function (k) { return (($('ho-' + k) || {}).value || '').trim(); }, sg = sigGet('sig-ho');
     if (!g('done')) { toast('Write the work done in this shift'); return; }
     if (!sg) { toast('Please sign'); return; }
     if (!navigator.onLine) { toast('Internet required'); return; }
     toast('Please wait…');
-    api('ho_save', { shift: shift, date: date, done: g('done'), pend: g('pend'), rem: g('rem'), sig: sg }).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); closeModal(); toast('✔ Handover saved — ' + HO_NEXT[shift] + ' shift can read and sign'); return hoPull(); }).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
+    api('ho_save', { shift: shift, date: date, kind: kind === 'Supervisor' ? 'Supervisor' : 'Staff', done: g('done'), pend: g('pend'), rem: g('rem'), sig: sg }).then(function (r) { if (!r.ok) throw new Error(r.error || 'error'); closeModal(); toast('✔ Handover saved — ' + HO_NEXT[shift] + ' shift can read and sign'); return hoPull(); }).catch(function (e) { toast('Error: ' + (e && e.message || e)); });
   }
   function hoView(id) {
     if (!navigator.onLine) { toast('Internet required'); return; }
@@ -3923,8 +3947,8 @@
   function paintHoDash() {
     var old = $('ho-dash'); if (old) old.remove();
     var bdSec = $('bd-dash'); if (!bdSec || !session || !hoOn) return;
-    var wait = hoCache.filter(function (x) { return x.status !== 'Taken over'; }), cs = curShift();
-    var h = hoCache.slice(0, 3).map(function (x) { return '<div style="display:flex;justify-content:space-between;font-size:.78rem;padding:5px 0;border-bottom:1px dashed rgba(212,175,55,.2)"><span>' + esc(fmtDate(x.date, x.date)) + ' · ' + esc(x.shift) + ' → ' + esc(x.to) + '</span><span style="color:' + (x.status === 'Taken over' ? '#34d399' : '#fbbf24') + '">' + (x.status === 'Taken over' ? '✔ ' + esc(x.aby) : '⏳ waiting') + '</span></div>'; }).join('') || '<div class="ghq-note">No handover yet.</div>';
+    var vis = hoCache.filter(function (x) { return (x.kind || 'Staff') === 'Staff'; }), wait = vis.filter(function (x) { return x.status !== 'Taken over'; });
+    var h = vis.slice(0, 3).map(function (x) { return '<div style="display:flex;justify-content:space-between;font-size:.78rem;padding:5px 0;border-bottom:1px dashed rgba(212,175,55,.2)"><span>' + esc(fmtDate(x.date, x.date)) + ' · ' + esc(x.shift) + ' → ' + esc(x.to) + '</span><span style="color:' + (x.status === 'Taken over' ? '#34d399' : '#fbbf24') + '">' + (x.status === 'Taken over' ? '✔ ' + esc(x.aby) : '⏳ waiting') + '</span></div>'; }).join('') || '<div class="ghq-note">No handover yet.</div>';
     var sec = document.createElement('div'); sec.id = 'ho-dash'; sec.className = bdSec.className; sec.style.cursor = 'pointer'; sec.setAttribute('onclick', "openModule('screen-ho')");
     sec.innerHTML = '<div class="section-title"><span>Handover &amp; Takeover</span><span style="color:' + (wait.length ? '#fbbf24' : '#34d399') + '">' + (wait.length ? wait.length + ' waiting' : 'all taken over') + '</span></div>' + h;
     bdSec.parentNode.insertBefore(sec, bdSec);
@@ -4676,7 +4700,7 @@
     nmaeycHlp: nmaeycHlp, _nmData: function (e, w, b, evs) { [[elecData, e], [waterData, w], [btuData, b]].forEach(function (x) { Object.keys(x[0]).forEach(function (k) { delete x[0][k]; }); Object.keys(x[1]).forEach(function (k) { x[0][k] = x[1][k]; }); }); evs.forEach(function (v) { events.push(v); }); },
     opsSet: opsSet, mwDept: mwDept,
     aprRefresh: aprRefresh,
-    hoToggle: hoToggle, hoPdf: hoPdf, hoZip: hoZip, hoForm: hoForm, hoSave: hoSave, hoView: hoView, hoAck: hoAck,
+    hoToggle: hoToggle, hoSetTab: hoSetTab, hoPdf: hoPdf, hoZip: hoZip, hoForm: hoForm, hoSave: hoSave, hoView: hoView, hoAck: hoAck,
     _late: function () { paintLateDash(); lateScan(); paintHoDash(); }, _pend: function () { try { return [canAdmin(), pendAll(), lateList().length, !!$('bd-dash')]; } catch (e) { return String(e); } }, ppmReport: ppmReport, dlRelease: dlRelease, apNote: apNote, apNoteSave: apNoteSave,
     saveReading: saveReading, login: login, logout: logout, syncNow: function () { lastErr = ''; sync().then(function () { toast(lastErr ? 'Sync error: ' + lastErr : feedersInfo.err ? 'Feeders list not loaded: ' + feedersInfo.err : '✔ Synced' + (feedersInfo.n ? ' · ' + feedersInfo.n + ' feeders' : '')); var b = $('bk-status'); if (b) renderBackup(); }); },
     monthlyReport: monthlyReport, addFeeders: addFeeders, checkServer: checkServer, renderEntries: renderEntries, saveUser: saveUser, editUser: editUser, removeUser: removeUser,
